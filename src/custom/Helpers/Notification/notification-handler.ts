@@ -1,4 +1,5 @@
 import { useSnackbar } from 'notistack';
+import { notificationStore } from './notification-store';
 
 /**
  * The snackbar options this handler forwards. A subset declared here rather
@@ -34,6 +35,7 @@ const useNotificationHandler = (): NotificationHandler => {
 
   return (message, options) => {
     enqueueSnackbar(message, options);
+    notificationStore.add(message, options?.variant);
   };
 };
 
