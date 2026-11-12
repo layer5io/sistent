@@ -34,6 +34,7 @@ interface WorkspaceName {
 export interface DescriptionLinkTarget {
   text: string;
   href: string;
+  lastOccurrence?: boolean;
 }
 
 export type DescriptionSegment =
@@ -105,7 +106,7 @@ export function workspaceActivityLinkTargets(
     const workspaceName = nonEmpty(matchedWorkspace?.name) ?? nonEmpty(selected?.name);
     const workspaceHref = nonEmpty(linkBuilders.getWorkspacePath?.(actedUpon));
     if (workspaceHref && workspaceName && description.includes(workspaceName)) {
-      targets.push({ text: workspaceName, href: workspaceHref });
+      targets.push({ text: workspaceName, href: workspaceHref, lastOccurrence: true });
     }
   }
 
@@ -131,50 +132,140 @@ function findWorkspace(
   return workspaces.find((workspace) => workspace.id === workspaceId);
 }
 
+const EDGE_PUNCTUATION = new Set(
+  ('()[]{}<>"\'`.,;:!?' + '\u201C\u201D\u2018\u2019').split('')
+);
+
+function isWhitespace(character: string): boolean {
+  return /\s/.test(character);
+}
+
+function bareTokenRange(
+  description: string,
+  tokenStart: number,
+  tokenEnd: number
+): { start: number; end: number } {
+  let start = tokenStart;
+  let end = tokenEnd;
+  while (start < end && EDGE_PUNCTUATION.has(description[start])) {
+    start += 1;
+  }
+  while (end > start && EDGE_PUNCTUATION.has(description[end - 1])) {
+    end -= 1;
+  }
+  return { start, end };
+}
+
+function isWholeTokenSpan(description: string, start: number, end: number): boolean {
+  let cursor = start;
+  while (cursor > 0 && !isWhitespace(description[cursor - 1])) {
+    cursor -= 1;
+  }
+
+  let covered = false;
+  while (cursor < description.length && cursor < end) {
+    while (cursor < description.length && isWhitespace(description[cursor])) {
+      cursor += 1;
+    }
+    if (cursor >= description.length || cursor >= end) {
+      break;
+    }
+    const tokenStart = cursor;
+    while (cursor < description.length && !isWhitespace(description[cursor])) {
+      cursor += 1;
+    }
+    const bare = bareTokenRange(description, tokenStart, cursor);
+    if (bare.start >= bare.end || bare.end <= start || bare.start >= end) {
+      continue;
+    }
+    if (bare.start < start || bare.end > end) {
+      return false;
+    }
+    covered = true;
+  }
+  return covered;
+}
+
+function wholeTokenSpans(
+  description: string,
+  text: string
+): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = [];
+  let from = 0;
+  while (from < description.length) {
+    const start = description.indexOf(text, from);
+    if (start === -1) {
+      break;
+    }
+    const end = start + text.length;
+    if (isWholeTokenSpan(description, start, end)) {
+      spans.push({ start, end });
+    }
+    from = start + 1;
+  }
+  return spans;
+}
+
+function isStrictlyInside(
+  inner: { start: number; end: number },
+  outer: { start: number; end: number }
+): boolean {
+  return (
+    outer.start <= inner.start &&
+    outer.end >= inner.end &&
+    outer.end - outer.start > inner.end - inner.start
+  );
+}
+
 /**
  * Splits `description` into plain text and link segments. Each target is
- * matched literally. A longer target wins when two overlap. Text that matches
- * nothing is returned unchanged, and the joined segments equal `description`.
+ * bound to one whole-token span. A longer target wins on overlap, and a
+ * shorter name inside a longer token that is not a target stays plain.
+ * `lastOccurrence` takes the last unmatched span; other targets take an
+ * earlier one. Joined segments equal `description`.
  */
 export function splitDescriptionIntoSegments(
   description: string,
   links: readonly DescriptionLinkTarget[]
 ): DescriptionSegment[] {
-  const matches: { start: number; end: number; text: string; href: string }[] = [];
-
-  for (const link of links) {
-    if (link.text.length === 0 || link.href.length === 0) {
-      continue;
-    }
-    let from = 0;
-    while (from <= description.length) {
-      const start = description.indexOf(link.text, from);
-      if (start === -1) {
-        break;
-      }
-      matches.push({
-        start,
-        end: start + link.text.length,
-        text: link.text,
-        href: link.href
-      });
-      from = start + link.text.length;
-    }
-  }
-
-  matches.sort(
-    (left, right) => left.start - right.start || right.end - right.start - (left.end - left.start)
+  const spansForTarget = links.map((link) =>
+    link.text.length === 0 || link.href.length === 0 ? [] : wholeTokenSpans(description, link.text)
+  );
+  const candidates = spansForTarget.flatMap((spans, targetIndex) =>
+    spans.map((span) => ({ ...span, targetIndex }))
+  );
+  const available = candidates.filter(
+    (span) => !candidates.some((other) => isStrictlyInside(span, other))
   );
 
-  const chosen: typeof matches = [];
-  let cursor = 0;
-  for (const match of matches) {
-    if (match.start < cursor) {
-      continue;
+  const chosen: { start: number; end: number; text: string; href: string }[] = [];
+  const overlapsChosen = (start: number, end: number) =>
+    chosen.some((match) => start < match.end && end > match.start);
+
+  const takeSpan = (targetIndex: number, pickLast: boolean) => {
+    const link = links[targetIndex];
+    const spans = available
+      .filter((span) => span.targetIndex === targetIndex && !overlapsChosen(span.start, span.end))
+      .sort((left, right) => left.start - right.start);
+    const span = pickLast ? spans[spans.length - 1] : spans[0];
+    if (!span) {
+      return;
     }
-    chosen.push(match);
-    cursor = match.end;
+    chosen.push({ start: span.start, end: span.end, text: link.text, href: link.href });
+  };
+
+  for (let targetIndex = 0; targetIndex < links.length; targetIndex += 1) {
+    if (links[targetIndex].lastOccurrence) {
+      takeSpan(targetIndex, true);
+    }
   }
+  for (let targetIndex = 0; targetIndex < links.length; targetIndex += 1) {
+    if (!links[targetIndex].lastOccurrence) {
+      takeSpan(targetIndex, false);
+    }
+  }
+
+  chosen.sort((left, right) => left.start - right.start);
 
   const segments: DescriptionSegment[] = [];
   let index = 0;

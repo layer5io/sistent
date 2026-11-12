@@ -89,6 +89,65 @@ describe('splitDescriptionIntoSegments', () => {
       { kind: 'link', text: 'Platform Design', href: '/designs/1' }
     ]);
   });
+
+  it('keeps the longer target when the shorter name would take the last occurrence', () => {
+    const segments = splitDescriptionIntoSegments('opened Platform Design', [
+      { text: 'Platform', href: '/workspaces/1', lastOccurrence: true },
+      { text: 'Platform Design', href: '/designs/1' }
+    ]);
+    expect(segments).toEqual([
+      { kind: 'text', text: 'opened ' },
+      { kind: 'link', text: 'Platform Design', href: '/designs/1' }
+    ]);
+  });
+
+  it('binds a repeated name to one whole-token span', () => {
+    const description = 'Checkout then Checkout';
+    const segments = splitDescriptionIntoSegments(description, [
+      { text: 'Checkout', href: '/designs/1' }
+    ]);
+    expect(segments).toEqual([
+      { kind: 'link', text: 'Checkout', href: '/designs/1' },
+      { kind: 'text', text: ' then Checkout' }
+    ]);
+  });
+
+  it('gives the last occurrence to the workspace and an earlier one to the design', () => {
+    const description = 'added design Platform to workspace Platform';
+    const segments = splitDescriptionIntoSegments(description, [
+      { text: 'Platform', href: '/workspaces/1', lastOccurrence: true },
+      { text: 'Platform', href: '/designs/1' }
+    ]);
+    expect(segments).toEqual([
+      { kind: 'text', text: 'added design ' },
+      { kind: 'link', text: 'Platform', href: '/designs/1' },
+      { kind: 'text', text: ' to workspace ' },
+      { kind: 'link', text: 'Platform', href: '/workspaces/1' }
+    ]);
+  });
+
+  it('leaves a team name plain when it only shares a leading word with the workspace', () => {
+    const description = 'ada@example.com added team Platform Engineering to workspace Platform';
+    const segments = splitDescriptionIntoSegments(description, [
+      { text: 'ada@example.com', href: '/users/1' },
+      { text: 'Platform', href: '/workspaces/1', lastOccurrence: true }
+    ]);
+    expect(segments).toEqual([
+      { kind: 'link', text: 'ada@example.com', href: '/users/1' },
+      { kind: 'text', text: ' added team Platform Engineering to workspace ' },
+      { kind: 'link', text: 'Platform', href: '/workspaces/1' }
+    ]);
+  });
+
+  it('does not link a shorter name inside a longer token that is not a target', () => {
+    const description = 'xxada@example.com added design SuperCheckout in Platform-Engineering';
+    const segments = splitDescriptionIntoSegments(description, [
+      { text: 'ada@example.com', href: '/users/1' },
+      { text: 'Checkout', href: '/designs/1' },
+      { text: 'Platform', href: '/workspaces/1', lastOccurrence: true }
+    ]);
+    expect(segments).toEqual([{ kind: 'text', text: description }]);
+  });
 });
 
 describe('WorkspaceActivityCard links', () => {
@@ -205,6 +264,79 @@ describe('WorkspaceActivityCard links', () => {
 
     expect(workspaceLink?.getAttribute('href')).toBe(`/workspaces/${otherId}`);
     expect(list.textContent).not.toContain(otherId);
+  });
+
+  it('links a shared design and workspace name on different occurrences', () => {
+    const description = 'ada@example.com added design Platform to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'Platform' }
+        }
+      ]
+    });
+    const list = activityList(container);
+    const anchors = [...list.querySelectorAll('a')];
+
+    expect(list.textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['Platform', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+  });
+
+  it('links the workspace at its last whole token when a team name contains that word', () => {
+    const description = 'ada@example.com added team Platform Engineering to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const list = activityList(container);
+    const anchors = [...list.querySelectorAll('a')];
+
+    expect(list.textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toContain('Platform Engineering');
+  });
+
+  it('does not link a workspace name inside a longer environment or view token', () => {
+    const description =
+      'ada@example.com added environment Platform-Engineering to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const list = activityList(container);
+    const anchors = [...list.querySelectorAll('a')];
+
+    expect(list.textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toContain('Platform-Engineering');
+  });
+
+  it('leaves the workspace name plain when it only appears inside a longer token', () => {
+    const description = 'ada@example.com added view SuperPlatform to workspace West';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const list = activityList(container);
+
+    expect([...list.querySelectorAll('a')].map((anchor) => anchor.textContent)).toEqual([
+      'ada@example.com'
+    ]);
+    expect(list.textContent).toContain('SuperPlatform');
+    expect(list.textContent).toContain('West');
   });
 
   it('leaves the workspace name plain when the event has no workspace id', () => {
