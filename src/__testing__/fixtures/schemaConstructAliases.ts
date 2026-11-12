@@ -102,7 +102,7 @@ export type PatternOverrides = RequiresKey<
 
 export type EventResultOverrides = RequiresKey<
   CanonicalEventResult,
-  'createdAt' | 'description' | 'firstName' | 'lastName'
+  'createdAt' | 'description' | 'firstName' | 'lastName' | 'owner' | 'email'
 >;
 
 export type EventsPageOverrides = RequiresKey<CanonicalEventsPage, 'page' | 'totalCount'>;
@@ -205,6 +205,19 @@ export type TeamHasNoUppercaseId = RequiresKey<CanonicalTeam, 'ID'>;
 // https://github.com/meshery/schemas/issues/1145.
 // @ts-expect-error - the canonical event construct has no `avatarUrl`
 export type EventResultHasNoAvatarUrl = RequiresKey<CanonicalEventResult, 'avatarUrl'>;
+
+// Workspace activity rows also read `id`, `actedUpon`, and `metadata`
+// (`metadata.designId` / `metadata.designName`, plus a legacy `design_name`
+// fallback). None of those keys exist on EventResult in @meshery/schemas
+// 1.3.44. WorkspaceActivityWidget intersects them locally. Each suppression
+// goes unused (TS2578) the moment the construct gains that key, which is the
+// signal to move the key into the Pick.
+// @ts-expect-error - the canonical event construct has no `id`
+export type EventResultHasNoId = RequiresKey<CanonicalEventResult, 'id'>;
+// @ts-expect-error - the canonical event construct has no `actedUpon`
+export type EventResultHasNoActedUpon = RequiresKey<CanonicalEventResult, 'actedUpon'>;
+// @ts-expect-error - the canonical event construct has no `metadata`
+export type EventResultHasNoMetadata = RequiresKey<CanonicalEventResult, 'metadata'>;
 
 // `CustomCard`'s `PatternCatalogData` keeps a hand-written shape because the
 // canonical declares `class` / `snapshotURL` while every server emits
