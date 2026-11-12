@@ -6,12 +6,14 @@ export interface WorkspaceActivityLinkBuilders {
 
 /**
  * Design identity carried on a workspace event. `designId` and `designName`
- * are the DesignEventIdentity keys. `design_name` is the legacy key readers
- * still accept. None of these are declared on EventResult in the installed
- * @meshery/schemas, so the shape lives here until the construct gains them.
+ * are the DesignEventIdentity keys. `design_id` and `design_name` are the
+ * legacy keys readers still accept when the camelCase key is absent. None of
+ * these are declared on EventResult in the installed @meshery/schemas, so the
+ * shape lives here until the construct gains them.
  */
 export interface WorkspaceActivityDesignMetadata {
   designId?: string;
+  design_id?: string;
   designName?: string;
   design_name?: string;
 }
@@ -35,6 +37,7 @@ export interface DescriptionLinkTarget {
   text: string;
   href: string;
   lastOccurrence?: boolean;
+  spanStart?: number;
 }
 
 export type DescriptionSegment =
@@ -66,15 +69,170 @@ function designDisplay(metadata: WorkspaceActivityDesignMetadata | undefined): {
   designName?: string;
 } {
   const designName = nonEmpty(metadata?.designName) ?? nonEmpty(metadata?.design_name);
-  const designId = nonEmpty(metadata?.designId);
+  const designId = nonEmpty(metadata?.designId) ?? nonEmpty(metadata?.design_id);
   return { designId, designName };
+}
+
+type ActivityRole = 'user' | 'design' | 'workspace';
+
+interface ActivityTarget extends DescriptionLinkTarget {
+  role: ActivityRole;
+}
+
+type ActivityPiece =
+  | { kind: 'text'; text: string }
+  | { kind: 'slot'; slot: ActivityRole | 'other' };
+
+function activityText(value: string): ActivityPiece {
+  return { kind: 'text', text: value };
+}
+
+function activitySlot(slot: ActivityRole | 'other'): ActivityPiece {
+  return { kind: 'slot', slot };
+}
+
+// Description formats from meshery-cloud server/handlers/workspaces.go.
+// A slot is filled with that role's display text, except `other`, which is
+// the team, environment, or view name this widget does not link.
+function activityDescriptionTemplates(): ActivityPiece[][] {
+  const templates: ActivityPiece[][] = [];
+  const kinds = [
+    ['team', 'other'],
+    ['environment', 'other'],
+    ['view', 'other'],
+    ['design', 'design']
+  ] as const;
+  const verbs = [
+    ['added', 'to', 'add'],
+    ['removed', 'from', 'remove']
+  ] as const;
+  for (const [kind, middle] of kinds) {
+    for (const [past, prep, infinitive] of verbs) {
+      templates.push([
+        activitySlot('user'),
+        activityText(` ${past} ${kind} `),
+        activitySlot(middle),
+        activityText(` ${prep} workspace `),
+        activitySlot('workspace')
+      ]);
+      templates.push([
+        activityText(`failed to ${infinitive} ${kind} `),
+        activitySlot(middle),
+        activityText(` ${prep} workspace `),
+        activitySlot('workspace'),
+        activityText(' ('),
+        activitySlot('user'),
+        activityText(')')
+      ]);
+    }
+  }
+  for (const verb of ['created', 'updated', 'deleted'] as const) {
+    templates.push([
+      activitySlot('user'),
+      activityText(` ${verb} workspace `),
+      activitySlot('workspace')
+    ]);
+  }
+  for (const verb of ['create', 'update'] as const) {
+    templates.push([
+      activityText(`unable to ${verb} workspace: `),
+      activitySlot('workspace'),
+      activityText(' ('),
+      activitySlot('user'),
+      activityText(')')
+    ]);
+  }
+  templates.push([
+    activitySlot('user'),
+    activityText(' was refused assignment of platform-provisioned environment '),
+    activitySlot('other'),
+    activityText(' to workspace '),
+    activitySlot('workspace')
+  ]);
+  return templates;
+}
+
+const ACTIVITY_DESCRIPTION_TEMPLATES = activityDescriptionTemplates();
+
+function matchActivityTemplate(
+  description: string,
+  pieces: readonly ActivityPiece[],
+  values: Partial<Record<ActivityRole, string>>
+): Partial<Record<ActivityRole, { start: number; end: number }>> | undefined {
+  const placed: Partial<Record<ActivityRole, { start: number; end: number }>> = {};
+  let cursor = 0;
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index];
+    if (piece.kind === 'text') {
+      if (!description.startsWith(piece.text, cursor)) {
+        return undefined;
+      }
+      cursor += piece.text.length;
+      continue;
+    }
+    if (piece.slot === 'other') {
+      const next = pieces[index + 1];
+      if (!next || next.kind !== 'text') {
+        return undefined;
+      }
+      const at = description.indexOf(next.text, cursor);
+      if (at < cursor) {
+        return undefined;
+      }
+      cursor = at;
+      continue;
+    }
+    const value = values[piece.slot];
+    if (!value || !description.startsWith(value, cursor)) {
+      return undefined;
+    }
+    placed[piece.slot] = { start: cursor, end: cursor + value.length };
+    cursor += value.length;
+  }
+  if (cursor !== description.length) {
+    return undefined;
+  }
+  return placed;
+}
+
+function assignTemplateSpans(
+  description: string,
+  targets: readonly ActivityTarget[],
+  values: Partial<Record<ActivityRole, string>>
+): DescriptionLinkTarget[] {
+  for (const pieces of ACTIVITY_DESCRIPTION_TEMPLATES) {
+    const placed = matchActivityTemplate(description, pieces, values);
+    if (!placed) {
+      continue;
+    }
+    const bound: DescriptionLinkTarget[] = [];
+    for (const target of targets) {
+      const span = placed[target.role];
+      if (!span || description.slice(span.start, span.end) !== target.text) {
+        continue;
+      }
+      bound.push({
+        text: target.text,
+        href: target.href,
+        spanStart: span.start,
+        ...(target.lastOccurrence ? { lastOccurrence: true } : {})
+      });
+    }
+    return bound;
+  }
+  return targets.map((target) => ({
+    text: target.text,
+    href: target.href,
+    ...(target.lastOccurrence ? { lastOccurrence: true } : {})
+  }));
 }
 
 /**
  * Display text and href for each reference that can be linked. Identity comes
  * from the structured fields. A reference with no id, no builder path, or no
  * occurrence of its display text is omitted, and the description keeps that
- * text plain.
+ * text plain. When the description is a workspace event sentence, each target
+ * is bound to the span that sentence reserves for it.
  */
 export function workspaceActivityLinkTargets(
   activity: WorkspaceActivityLinkSource,
@@ -86,27 +244,33 @@ export function workspaceActivityLinkTargets(
     return [];
   }
 
-  const targets: DescriptionLinkTarget[] = [];
+  const targets: ActivityTarget[] = [];
   const description = activity.description;
 
   const owner = nonEmpty(activity.owner);
   const userHref = owner ? nonEmpty(linkBuilders.getUserPath?.(owner)) : undefined;
-  const userText = userHref ? userDisplayText(activity) : undefined;
+  const userText = userDisplayText(activity);
   if (userHref && userText) {
-    targets.push({ text: userText, href: userHref });
+    targets.push({ text: userText, href: userHref, role: 'user' });
   }
 
   // The workspace id is `actedUpon`. Its display name is the workspace with
   // that id, or the selected workspace when the id is not in the list. With
   // no actedUpon there is no workspace id, so the name stays plain text.
   const actedUpon = nonEmpty(activity.actedUpon);
+  let workspaceName: string | undefined;
   if (actedUpon) {
     const matchedWorkspace = findWorkspace(workspaces, actedUpon);
     const selected = workspaces.find((workspace) => workspace.id === selectedWorkspace);
-    const workspaceName = nonEmpty(matchedWorkspace?.name) ?? nonEmpty(selected?.name);
+    workspaceName = nonEmpty(matchedWorkspace?.name) ?? nonEmpty(selected?.name);
     const workspaceHref = nonEmpty(linkBuilders.getWorkspacePath?.(actedUpon));
     if (workspaceHref && workspaceName && description.includes(workspaceName)) {
-      targets.push({ text: workspaceName, href: workspaceHref, lastOccurrence: true });
+      targets.push({
+        text: workspaceName,
+        href: workspaceHref,
+        lastOccurrence: true,
+        role: 'workspace'
+      });
     }
   }
 
@@ -115,10 +279,14 @@ export function workspaceActivityLinkTargets(
     ? nonEmpty(linkBuilders.getDesignPath?.(design.designId))
     : undefined;
   if (designHref && design.designName && description.includes(design.designName)) {
-    targets.push({ text: design.designName, href: designHref });
+    targets.push({ text: design.designName, href: designHref, role: 'design' });
   }
 
-  return targets;
+  return assignTemplateSpans(description, targets, {
+    user: userText,
+    design: design.designName,
+    workspace: workspaceName
+  });
 }
 
 function findWorkspace(
@@ -221,8 +389,9 @@ function isStrictlyInside(
  * Splits `description` into plain text and link segments. Each target is
  * bound to one whole-token span. A longer target wins on overlap, and a
  * shorter name inside a longer token that is not a target stays plain.
- * `lastOccurrence` takes the last unmatched span; other targets take an
- * earlier one. Joined segments equal `description`.
+ * A target with `spanStart` occupies that span. Otherwise `lastOccurrence`
+ * takes the last unmatched span and other targets take an earlier one.
+ * Joined segments equal `description`.
  */
 export function splitDescriptionIntoSegments(
   description: string,
@@ -247,7 +416,12 @@ export function splitDescriptionIntoSegments(
     const spans = available
       .filter((span) => span.targetIndex === targetIndex && !overlapsChosen(span.start, span.end))
       .sort((left, right) => left.start - right.start);
-    const span = pickLast ? spans[spans.length - 1] : spans[0];
+    let span: { start: number; end: number } | undefined;
+    if (link.spanStart === undefined) {
+      span = pickLast ? spans[spans.length - 1] : spans[0];
+    } else {
+      span = spans.find((candidate) => candidate.start === link.spanStart);
+    }
     if (!span) {
       return;
     }

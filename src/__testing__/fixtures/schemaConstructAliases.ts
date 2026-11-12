@@ -207,8 +207,8 @@ export type TeamHasNoUppercaseId = RequiresKey<CanonicalTeam, 'ID'>;
 export type EventResultHasNoAvatarUrl = RequiresKey<CanonicalEventResult, 'avatarUrl'>;
 
 // Workspace activity rows also read `id`, `actedUpon`, and `metadata`
-// (`metadata.designId` / `metadata.designName`, plus a legacy `design_name`
-// fallback). None of those keys exist on EventResult in @meshery/schemas
+// (`metadata.designId` / `metadata.designName`, plus legacy `design_id` /
+// `design_name` fallbacks). None of those keys exist on EventResult in @meshery/schemas
 // 1.3.44. WorkspaceActivityWidget intersects them locally. Each suppression
 // goes unused (TS2578) the moment the construct gains that key, which is the
 // signal to move the key into the Pick.

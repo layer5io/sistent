@@ -370,6 +370,273 @@ describe('WorkspaceActivityCard links', () => {
     expect(designLink?.getAttribute('href')).toBe(`/designs/${DESIGN_ID}`);
   });
 
+  it('links a design identified by the legacy metadata.design_id key', () => {
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          metadata: { design_id: DESIGN_ID, design_name: 'Checkout' }
+        }
+      ]
+    });
+    const designLink = [...activityList(container).querySelectorAll('a')].find(
+      (anchor) => anchor.textContent === 'Checkout'
+    );
+
+    expect(designLink?.getAttribute('href')).toBe(`/designs/${DESIGN_ID}`);
+  });
+
+  it('prefers designId when a legacy design_id is also present', () => {
+    const legacyId = '66666666-6666-4666-8666-666666666666';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          metadata: { designId: DESIGN_ID, design_id: legacyId, designName: 'Checkout' }
+        }
+      ]
+    });
+    const designLink = [...activityList(container).querySelectorAll('a')].find(
+      (anchor) => anchor.textContent === 'Checkout'
+    );
+
+    expect(designLink?.getAttribute('href')).toBe(`/designs/${DESIGN_ID}`);
+  });
+
+  it('links a design whose name repeats an earlier template word', () => {
+    const description = 'ada@example.com added design design to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'design' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(activityList(container).textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['design', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
+  });
+
+  it('links a design named added at the resource slot', () => {
+    const description = 'ada@example.com added design added to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'added' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['added', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
+  });
+
+  it('links a removed design whose name repeats the template word', () => {
+    const description = 'ada@example.com removed design design from workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'design' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['design', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' removed design ');
+  });
+
+  it('keeps the leading email on the user when the design name is that email', () => {
+    const description = 'ada@example.com added design ada@example.com to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'ada@example.com' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['ada@example.com', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
+  });
+
+  it('links the parenthetical actor when a failed design add repeats the actor email', () => {
+    const description =
+      'failed to add design ada@example.com to workspace Platform (ada@example.com)';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'ada@example.com' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(activityList(container).textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`],
+      ['ada@example.com', `/users/${USER_ID}`]
+    ]);
+    expect(anchors[0].previousSibling?.textContent).toBe('failed to add design ');
+    expect(anchors[2].previousSibling?.textContent).toBe(' (');
+  });
+
+  it('links the parenthetical actor when a failed design remove repeats the actor email', () => {
+    const description =
+      'failed to remove design ada@example.com from workspace Platform (ada@example.com)';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'ada@example.com' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`],
+      ['ada@example.com', `/users/${USER_ID}`]
+    ]);
+    expect(anchors[2].previousSibling?.textContent).toBe(' (');
+  });
+
+  it('links the parenthetical actor when the design name repeats the email and has no id', () => {
+    const description =
+      'failed to add design ada@example.com to workspace Platform (ada@example.com)';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          description,
+          metadata: { designName: 'ada@example.com' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['Platform', `/workspaces/${WORKSPACE_ID}`],
+      ['ada@example.com', `/users/${USER_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' (');
+  });
+
+  it('links the workspace name rather than the parenthetical actor when they are the same email', () => {
+    const email = 'ada@example.com';
+    const description = `unable to create workspace: ${email} (${email})`;
+    const { container } = renderCard({
+      linkBuilders,
+      workspaces: [{ id: WORKSPACE_ID, name: email }],
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(activityList(container).textContent).toBe(rowText(description));
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      [email, `/workspaces/${WORKSPACE_ID}`],
+      [email, `/users/${USER_ID}`]
+    ]);
+    expect(anchors[0].previousSibling?.textContent).toBe('unable to create workspace: ');
+    expect(anchors[1].previousSibling?.textContent).toBe(' (');
+  });
+
+  it('links an updated workspace the same way when the name repeats the actor email', () => {
+    const email = 'ada@example.com';
+    const description = `unable to update workspace: ${email} (${email})`;
+    const { container } = renderCard({
+      linkBuilders,
+      workspaces: [{ id: WORKSPACE_ID, name: email }],
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      [email, `/workspaces/${WORKSPACE_ID}`],
+      [email, `/users/${USER_ID}`]
+    ]);
+    expect(anchors[0].previousSibling?.textContent).toBe('unable to update workspace: ');
+  });
+
+  it('links the workspace before the parenthetical actor on a failed team assignment', () => {
+    const email = 'ada@example.com';
+    const description = `failed to add team Platform to workspace ${email} (${email})`;
+    const { container } = renderCard({
+      linkBuilders,
+      workspaces: [{ id: WORKSPACE_ID, name: email }],
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      [email, `/workspaces/${WORKSPACE_ID}`],
+      [email, `/users/${USER_ID}`]
+    ]);
+    expect(anchors[0].previousSibling?.textContent).toBe(
+      'failed to add team Platform to workspace '
+    );
+    expect(anchors[1].previousSibling?.textContent).toBe(' (');
+  });
+
+  it('keeps the leading email on the user when a created workspace repeats it', () => {
+    const email = 'ada@example.com';
+    const description = `${email} created workspace ${email}`;
+    const { container } = renderCard({
+      linkBuilders,
+      workspaces: [{ id: WORKSPACE_ID, name: email }],
+      activities: [{ ...activity, description, metadata: {} }]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      [email, `/users/${USER_ID}`],
+      [email, `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' created workspace ');
+  });
+
   it('shows an error when events failed and the feed is empty', () => {
     renderCard({ activities: [], isEventsError: true });
 
