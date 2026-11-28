@@ -37,8 +37,8 @@ export interface ActionButtonProps {
   defaultActionDisabled?: boolean;
   /** List of dropdown menu options. */
   options: Option[];
-  /** Primary button label text; defaults to `'Action'`. */
-  label?: string;
+  /** Primary button label text. */
+  label: string;
   /** Popper placement relative to the button group; defaults to `'bottom-end'`. */
   placement?: 'bottom-start' | 'bottom' | 'bottom-end' | 'top-start' | 'top' | 'top-end';
 }
@@ -50,7 +50,7 @@ export default function ActionButton({
   defaultActionClick,
   defaultActionDisabled = false,
   options,
-  label = 'Action',
+  label,
   placement = 'bottom-end'
 }: ActionButtonProps): JSX.Element {
   const [open, setOpen] = React.useState(false);

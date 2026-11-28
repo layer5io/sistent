@@ -31,7 +31,7 @@ describe('ActionButton dropdown', () => {
   it.each(['primary', 'arrow'])(
     'uses the group anchor when opened through the %s fallback trigger',
     (trigger) => {
-      render(<ActionButton options={options} />);
+      render(<ActionButton label="Action" options={options} />);
       const group = screen.getByRole('group');
       const opener = within(group).getByRole('button', {
         name: trigger === 'primary' ? /^Action$/ : /^Action menu$/
