@@ -127,6 +127,7 @@ export default function ActionButton({
             <MenuList
               id={menuId}
               aria-labelledby={openerRef.current?.id}
+              autoFocus
               autoFocusItem
               onKeyDown={(event) => {
                 if (event.key === 'Escape' || event.key === 'Tab') {

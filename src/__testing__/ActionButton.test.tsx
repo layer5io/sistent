@@ -58,6 +58,32 @@ describe('ActionButton dropdown', () => {
     );
   });
 
+  it.each(['primary', 'arrow'])(
+    'focuses an all-hidden menu and dismisses it from the %s fallback trigger',
+    (trigger) => {
+      render(
+        <ActionButton
+          label="Actions"
+          options={options.map((option) => ({ ...option, show: false }))}
+        />
+      );
+      const opener = screen.getByRole('button', {
+        name: trigger === 'primary' ? /^Actions$/ : /^Actions menu$/
+      });
+      opener.focus();
+      // jsdom does not synthesize native button clicks from keyboard events.
+      // A keyboard-generated click has detail 0 and leaves the opener focused.
+      fireEvent.click(opener, { detail: 0 });
+      const menu = screen.getByRole('menu');
+      expect(within(menu).queryAllByRole('menuitem')).toHaveLength(0);
+      expect(document.activeElement).toBe(menu);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(opener.getAttribute('aria-expanded')).toBe('false');
+    }
+  );
+
   it('associates multiple instances with distinct menus', () => {
     render(
       <>
@@ -127,6 +153,7 @@ describe('ActionButton dropdown', () => {
         expect(screen.getByRole('menuitem', { name: option.label })).not.toBeNull();
       }
     }
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Validate' }));
     expect(screen.queryByText(options[1].label)).toBeNull();
     expect(screen.getByRole('separator')).not.toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: options[3].label }));
