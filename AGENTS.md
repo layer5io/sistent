@@ -278,3 +278,5 @@ Keep this file for knowledge useful to almost every future agent session in this
 Do not repeat what the codebase already shows; point to the authoritative file or command instead.
 Prefer rewriting or pruning existing entries over appending new ones.
 When updating this file, preserve this bar for all agents and keep entries concise.
+
+`AGENTS.md` is the single authoritative agent-instruction file (`CLAUDE.md` symlinks to it, and [`.github/copilot-instructions.md`](.github/copilot-instructions.md) redirects here). Do not duplicate shared rules there; if Copilot-specific behavior is ever added to `.github/copilot-instructions.md`, keep it non-overlapping and treat `AGENTS.md` as taking precedence on any conflict.
