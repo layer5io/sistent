@@ -272,6 +272,10 @@ for you.
   counts; one cancelled before it did anything does not. Three runs do not waive the merge gate.
 - **A pull request that changes any path outside documentation, the website, and CI merges only with a green no-mistakes run on its current head.** Documentation is `docs/**`. The website (`design.layer5.io`) is `site/**` and root `CNAME`. CI is `.github/workflows/**`. The check is `PR must be raised via no-mistakes`: `review`, `test`, and `document` must each be `completed` in a head-bound attestation.
 
+## Theme tokens
+
+Use Sistent theme exports and semantic palette tokens documented in [`DESIGN.md`](DESIGN.md) instead of raw MUI defaults or hardcoded color literals.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
@@ -279,4 +283,4 @@ Do not repeat what the codebase already shows; point to the authoritative file o
 Prefer rewriting or pruning existing entries over appending new ones.
 When updating this file, preserve this bar for all agents and keep entries concise.
 
-`AGENTS.md` is the single authoritative agent-instruction file (`CLAUDE.md` symlinks to it, and [`.github/copilot-instructions.md`](.github/copilot-instructions.md) redirects here). Do not duplicate shared rules there; if Copilot-specific behavior is ever added to `.github/copilot-instructions.md`, keep it non-overlapping and treat `AGENTS.md` as taking precedence on any conflict.
+`AGENTS.md` is the single authoritative agent-instruction file ([`.github/copilot-instructions.md`](.github/copilot-instructions.md) redirects here). Do not duplicate shared rules there; if Copilot-specific behavior is ever added to `.github/copilot-instructions.md`, keep it non-overlapping and treat `AGENTS.md` as taking precedence on any conflict. Note that clients which only load `.github/copilot-instructions.md` without expanding Markdown links (such as JetBrains Copilot Chat) do not load `AGENTS.md` automatically.
