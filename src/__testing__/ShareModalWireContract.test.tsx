@@ -196,4 +196,20 @@ describe('ShareModal resource-access wire contract', () => {
     );
     expect(resourceAccessMutator).not.toHaveBeenCalled();
   });
+
+  it('surfaces the host visibility-change error text in the error notification', async () => {
+    const { props } = renderShareModal({
+      handleUpdateVisibility: jest.fn().mockResolvedValue({ error: 'visibility rejected' })
+    });
+
+    fireEvent.mouseDown(screen.getByText('Private'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Public' }));
+
+    await waitFor(() =>
+      expect(props.notify).toHaveBeenCalledWith({
+        message: 'Failed to update visibility. visibility rejected',
+        event_type: 'error'
+      })
+    );
+  });
 });

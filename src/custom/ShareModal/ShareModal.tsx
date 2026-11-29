@@ -420,14 +420,17 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
   const handleDelete = async (actor: User) => handleRevokeAccess([actor]);
 
-  /* eslint-disable @typescript-eslint/no-explicit-any */
-  const notifyVisibilityChange = (res: any, value: any) => {
+  const notifyVisibilityChange = (
+    res: { error?: string | { error?: string } } | undefined,
+    value: string
+  ) => {
     const UPDATE_VISIBILITY_MSG = Array.isArray(selectedResource)
       ? `${startCase(dataName)}s (${selectedResource.length}) are now ${value}`
       : `${startCase(dataName)} '${selectedResource.name}' is now ${value}`;
-    const FAILED_TO_UPDATE_VISIBILITY_MSG = `Failed to update visibility. ${res?.error?.error || ''}`;
+    const errorDetail = typeof res?.error === 'string' ? res.error : (res?.error?.error ?? '');
+    const FAILED_TO_UPDATE_VISIBILITY_MSG = `Failed to update visibility. ${errorDetail}`;
 
-    if (!res.error) {
+    if (!res?.error) {
       notify({
         message: UPDATE_VISIBILITY_MSG,
         event_type: 'success'
