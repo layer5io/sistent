@@ -428,7 +428,9 @@ const ShareModal: React.FC<ShareModalProps> = ({
       ? `${startCase(dataName)}s (${selectedResource.length}) are now ${value}`
       : `${startCase(dataName)} '${selectedResource.name}' is now ${value}`;
     const errorDetail = typeof res?.error === 'string' ? res.error : (res?.error?.error ?? '');
-    const FAILED_TO_UPDATE_VISIBILITY_MSG = `Failed to update visibility. ${errorDetail}`;
+    const FAILED_TO_UPDATE_VISIBILITY_MSG = errorDetail
+      ? `Failed to update visibility. ${errorDetail}`
+      : 'Failed to update visibility.';
 
     if (!res?.error) {
       notify({

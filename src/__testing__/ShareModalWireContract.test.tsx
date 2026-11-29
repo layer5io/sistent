@@ -197,19 +197,38 @@ describe('ShareModal resource-access wire contract', () => {
     expect(resourceAccessMutator).not.toHaveBeenCalled();
   });
 
-  it('surfaces the host visibility-change error text in the error notification', async () => {
-    const { props } = renderShareModal({
-      handleUpdateVisibility: jest.fn().mockResolvedValue({ error: 'visibility rejected' })
-    });
+  it.each([
+    {
+      label: 'string error',
+      result: { error: 'visibility rejected' },
+      expectedMessage: 'Failed to update visibility. visibility rejected'
+    },
+    {
+      label: 'nested object error',
+      result: { error: { error: 'nested rejection' } },
+      expectedMessage: 'Failed to update visibility. nested rejection'
+    },
+    {
+      label: 'empty error detail without trailing space',
+      result: { error: {} },
+      expectedMessage: 'Failed to update visibility.'
+    }
+  ])(
+    'formats the visibility-change failure notification for $label',
+    async ({ result, expectedMessage }) => {
+      const { props } = renderShareModal({
+        handleUpdateVisibility: jest.fn().mockResolvedValue(result)
+      });
 
-    fireEvent.mouseDown(screen.getByText('Private'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Public' }));
+      fireEvent.mouseDown(screen.getByText('Private'));
+      fireEvent.click(await screen.findByRole('option', { name: 'Public' }));
 
-    await waitFor(() =>
-      expect(props.notify).toHaveBeenCalledWith({
-        message: 'Failed to update visibility. visibility rejected',
-        event_type: 'error'
-      })
-    );
-  });
+      await waitFor(() =>
+        expect(props.notify).toHaveBeenCalledWith({
+          message: expectedMessage,
+          event_type: 'error'
+        })
+      );
+    }
+  );
 });
