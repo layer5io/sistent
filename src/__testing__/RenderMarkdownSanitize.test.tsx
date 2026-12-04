@@ -1,6 +1,6 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
-import { RenderMarkdown, markdownSanitizeSchema } from '../custom/Markdown';
+import { BasicMarkdown, RenderMarkdown, RenderMarkdownTooltip } from '../custom/Markdown';
 
 const renderMd = (content: string) => render(<RenderMarkdown content={content} />).container;
 
@@ -8,6 +8,14 @@ const hasEventHandlerAttribute = (root: Element) =>
   Array.from(root.querySelectorAll('*')).some((el) =>
     Array.from(el.attributes).some((attr) => attr.name.toLowerCase().startsWith('on'))
   );
+
+const DISALLOWED_SCHEME = /^(javascript|vbscript|data):/;
+// Drop whitespace and control characters (browsers ignore them inside a scheme), then lowercase.
+const normalize = (value: string | null) =>
+  Array.from(value ?? '')
+    .filter((char) => char.charCodeAt(0) > 32)
+    .join('')
+    .toLowerCase();
 
 describe('RenderMarkdown HTML sanitizing', () => {
   it('still renders ordinary markdown', () => {
@@ -46,73 +54,124 @@ describe('RenderMarkdown HTML sanitizing', () => {
     expect(root.querySelector('kbd')?.textContent).toBe('Ctrl');
   });
 
-  it('keeps task-list checkboxes and strikethrough', () => {
+  it('keeps task-list checkboxes (checked and unchecked) and strikethrough', () => {
     const root = renderMd('- [x] done\n- [ ] todo\n\n~~gone~~');
-    const boxes = root.querySelectorAll('input[type="checkbox"]');
+    const boxes = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
     expect(boxes).toHaveLength(2);
-    boxes.forEach((box) => expect(box.hasAttribute('disabled')).toBe(true));
+    expect(boxes[0].checked).toBe(true);
+    expect(boxes[1].checked).toBe(false);
+    boxes.forEach((box) => expect(box.disabled).toBe(true));
     expect(root.querySelector('del')?.textContent).toBe('gone');
   });
 
   it('strips disallowed elements and event-handler attributes', () => {
     const root = renderMd(
       [
-        '<script>window.__ran = true</script>',
+        '<script>alert(1)</script>',
         '',
-        '<img src="https://example.com/a.png" onerror="window.__ran = true">',
+        '<img src="https://example.com/a.png" onerror="alert(1)">',
         '',
-        '<div onclick="window.__ran = true" style="color:red">clickable</div>',
+        '<div onclick="alert(1)" style="color:red" class="x">clickable</div>',
         '',
         '<iframe src="https://example.com"></iframe>',
         '',
-        '<style>body { display: none }</style>',
-        '',
-        '<svg onload="window.__ran = true"><circle r="1"></circle></svg>',
+        '<svg onload="alert(1)"><circle r="1"></circle></svg>',
         '',
         '<form action="https://example.com"><input name="q"></form>',
         '',
-        '<object data="https://example.com"></object><embed src="https://example.com">'
+        '<object data="https://example.com"></object><embed src="https://example.com">',
+        '',
+        '<picture><source srcset="https://example.com/a.png"><img src="https://example.com/b.png"></picture>'
       ].join('\n')
     );
 
-    ['script', 'iframe', 'style', 'svg', 'form', 'object', 'embed', 'link', 'meta', 'base'].forEach(
-      (tag) => expect(root.querySelector(tag)).toBeNull()
-    );
+    [
+      'script',
+      'iframe',
+      'style',
+      'svg',
+      'form',
+      'object',
+      'embed',
+      'link',
+      'meta',
+      'base',
+      'picture',
+      'source'
+    ].forEach((tag) => expect(root.querySelector(tag)).toBeNull());
     expect(root.querySelector('input:not([type="checkbox"])')).toBeNull();
-    expect(root.querySelector('img')?.hasAttribute('onerror')).toBe(false);
+    expect(root.querySelector('img[onerror]')).toBeNull();
     expect(root.querySelector('[style]')).toBeNull();
+    expect(root.querySelector('div')?.hasAttribute('class')).toBe(false);
     expect(root.textContent).toContain('clickable');
     expect(hasEventHandlerAttribute(root)).toBe(false);
-    expect((window as unknown as { __ran?: boolean }).__ran).toBeUndefined();
   });
 
-  it('removes disallowed URL schemes', () => {
+  it('does not render the contents of removed elements as text', () => {
     const root = renderMd(
       [
-        '[md link](javascript:alert(1))',
+        '<style>.leaked-style { color: red }</style>',
         '',
-        '<a href="javascript:alert(1)">raw link</a>',
+        '<textarea>leaked-textarea</textarea>',
         '',
-        '<a href="vbscript:run">vb link</a>',
+        '<script>leakedScript()</script>',
         '',
-        '<a href="data:text/html,hi">data link</a>',
+        '<noscript>leaked-noscript</noscript>',
         '',
-        '<img src="data:image/png;base64,AAAA">',
-        '',
-        '<img src="javascript:alert(1)">',
-        '',
-        '![md image](javascript:alert(1))'
+        'visible text'
       ].join('\n')
     );
+    expect(root.textContent).toContain('visible text');
+    expect(root.textContent).not.toContain('leaked-style');
+    expect(root.textContent).not.toContain('leaked-textarea');
+    expect(root.textContent).not.toContain('leakedScript');
+    expect(root.textContent).not.toContain('leaked-noscript');
+  });
 
-    root.querySelectorAll('a').forEach((a) => {
-      expect(a.getAttribute('href') ?? '').not.toMatch(/^\s*(javascript|vbscript|data):/i);
+  it('drops tabindex and accesskey', () => {
+    const root = renderMd('<span tabindex="0" accesskey="x">focusable</span>');
+    const span = root.querySelector('span');
+    expect(span?.textContent).toBe('focusable');
+    expect(span?.hasAttribute('tabindex')).toBe(false);
+    expect(span?.hasAttribute('accesskey')).toBe(false);
+  });
+
+  describe.each([
+    ['entity-encoded letter', 'jav&#x61;script:alert(1)'],
+    ['leading encoded space', '&#x20;javascript:alert(1)'],
+    ['encoded tab inside scheme', 'java&#x09;script:alert(1)'],
+    ['upper case', 'JAVASCRIPT:alert(1)'],
+    ['named colon entity', 'javascript&colon;alert(1)'],
+    ['vbscript', 'vbscript:run'],
+    ['data', 'data:text/html,hi']
+  ])('URL scheme: %s', (_label, url) => {
+    it('never renders a disallowed scheme in raw HTML links or images', () => {
+      const root = renderMd(`<a href="${url}">raw link</a>\n\n<img src="${url}" alt="raw img">`);
+      root.querySelectorAll('a').forEach((a) => {
+        expect(normalize(a.getAttribute('href'))).not.toMatch(DISALLOWED_SCHEME);
+      });
+      root.querySelectorAll('img').forEach((img) => {
+        expect(normalize(img.getAttribute('src'))).not.toMatch(DISALLOWED_SCHEME);
+      });
     });
-    root.querySelectorAll('img').forEach((img) => {
-      expect(img.getAttribute('src') ?? '').not.toMatch(/^\s*(javascript|vbscript|data):/i);
+
+    it('never renders a disallowed scheme in markdown links or images', () => {
+      const root = renderMd(
+        `[md](${url}) [angle](<${url}>)\n\n![img](${url}) ![angle-img](<${url}>)`
+      );
+      root.querySelectorAll('a').forEach((a) => {
+        expect(normalize(a.getAttribute('href'))).not.toMatch(DISALLOWED_SCHEME);
+      });
+      root.querySelectorAll('img').forEach((img) => {
+        expect(normalize(img.getAttribute('src'))).not.toMatch(DISALLOWED_SCHEME);
+      });
     });
-    expect(Array.from(root.querySelectorAll('a')).map((a) => a.textContent)).toEqual(
-      expect.arrayContaining(['md link', 'raw link'])
+  });
+
+  it('removes the href of an angle-bracket javascript link', () => {
+    const root = renderMd('[md](<javascript:alert(1)>)');
+    expect(normalize(root.querySelector('a')?.getAttribute('href') ?? null)).not.toMatch(
+      DISALLOWED_SCHEME
     );
   });
 
@@ -122,15 +181,74 @@ describe('RenderMarkdown HTML sanitizing', () => {
     expect(hrefs).toEqual(['mailto:a@example.com', '/docs/page', '#section']);
   });
 
+  it('drops target and rel from raw HTML links', () => {
+    const root = renderMd('<a href="https://example.com" target="_blank" rel="opener">x</a>');
+    const a = root.querySelector('a');
+    expect(a?.hasAttribute('target')).toBe(false);
+    expect(a?.hasAttribute('rel')).toBe(false);
+  });
+
   it('prefixes id and name values', () => {
     const root = renderMd('<span id="x">a</span>');
     expect(root.querySelector('span')?.getAttribute('id')).toBe('user-content-x');
   });
+});
 
-  it('exports a schema without risky elements', () => {
-    const tags = markdownSanitizeSchema.tagNames ?? [];
-    ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'link', 'meta', 'base'].forEach(
-      (tag) => expect(tags).not.toContain(tag)
-    );
+describe('markdown link click handling', () => {
+  const components: Array<[string, React.FC<{ content: string }>]> = [
+    ['RenderMarkdown', RenderMarkdown],
+    ['RenderMarkdownTooltip', RenderMarkdownTooltip],
+    ['BasicMarkdown', BasicMarkdown]
+  ];
+
+  let openSpy: jest.SpyInstance;
+  beforeEach(() => {
+    openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+  });
+  afterEach(() => {
+    openSpy.mockRestore();
+  });
+
+  describe.each(components)('%s', (_name, Component) => {
+    const clickFirstLink = (content: string) => {
+      const { container } = render(<Component content={content} />);
+      const anchor = container.querySelector('a');
+      expect(anchor).not.toBeNull();
+      fireEvent.click(anchor as Element);
+    };
+
+    it('opens https links in a new tab with noopener,noreferrer', () => {
+      clickFirstLink('[site](https://example.com/page)');
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://example.com/page',
+        '_blank',
+        'noopener,noreferrer'
+      );
+    });
+
+    it('does not open javascript: links', () => {
+      clickFirstLink('[bad](javascript:alert(1))');
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not open links with an empty href', () => {
+      clickFirstLink('[empty]()');
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('RenderMarkdownTooltip and BasicMarkdown raw HTML', () => {
+  const html = '<b>bold</b> <img src="https://example.com/a.png"> <script>alert(1)</script>';
+
+  it.each([
+    ['RenderMarkdownTooltip', RenderMarkdownTooltip],
+    ['BasicMarkdown', BasicMarkdown]
+  ])('%s does not render raw HTML as elements', (_name, Component) => {
+    const { container } = render(<Component content={html} />);
+    expect(container.querySelector('b')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('script')).toBeNull();
   });
 });

@@ -88,6 +88,7 @@
     "react-redux": "^9.2.0",
     "redux": "^5.0.1",
     "rehype-raw": "^7.0.0",
+    "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "rollup": "^4.60.2",
     "tsup": "^8.5.1",
@@ -146,7 +147,6 @@
     "re-resizable": "^6.11.2",
     "react-draggable": "^4.5.0",
     "react-share": "^5.3.0",
-    "rehype-sanitize": "^6.0.0",
     "rxjs": "^7.8.2",
     "use-debounce": "^10.1.1"
   }
