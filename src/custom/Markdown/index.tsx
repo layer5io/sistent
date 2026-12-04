@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import {
   BasicAnchorMarkdown,
@@ -24,18 +25,67 @@ export interface RenderMarkdownProps {
   content: string;
 }
 
+// Attributes that rehype-sanitize's default schema allows on every element but that have no
+// place in rendered markdown (form submission, charset negotiation, image maps, media queries).
+const DROPPED_GLOBAL_ATTRIBUTES = new Set([
+  'accept',
+  'acceptCharset',
+  'action',
+  'encType',
+  'hrefLang',
+  'media',
+  'method',
+  'useMap'
+]);
+
+const defaultAttributes = defaultSchema.attributes ?? {};
+
+/**
+ * Allowlist applied to the HTML produced from markdown (after `rehype-raw` has parsed any
+ * embedded raw HTML). Derived from rehype-sanitize's `defaultSchema` and narrowed:
+ * - links: http, https and mailto only (relative and fragment URLs are kept); `target` and `rel`
+ *   are allowed on `a`
+ * - images: http and https `src` only
+ * - `picture`/`source` (unchecked `srcSet`), `longDesc`, microdata and form-related attributes
+ *   are removed
+ * - `id`/`name` keep the default `user-content-` clobber prefix
+ */
+export const markdownSanitizeSchema: SanitizeSchema = {
+  ...defaultSchema,
+  tagNames: (defaultSchema.tagNames ?? []).filter((tag) => tag !== 'picture' && tag !== 'source'),
+  attributes: {
+    ...defaultAttributes,
+    a: [...(defaultAttributes.a ?? []), ['target', '_blank'], 'rel'],
+    img: ['ariaDescribedBy', 'ariaLabel', 'ariaLabelledBy', 'src'],
+    div: [],
+    '*': (defaultAttributes['*'] ?? []).filter(
+      (attribute) => typeof attribute !== 'string' || !DROPPED_GLOBAL_ATTRIBUTES.has(attribute)
+    )
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    href: ['http', 'https', 'mailto'],
+    src: ['http', 'https']
+  }
+};
+
+const openLink = (href: string | undefined) => {
+  if (!href) return;
+  window.open(href, '_blank', 'noopener,noreferrer');
+};
+
 export const RenderMarkdown: React.FC<RenderMarkdownProps> = ({ content }) => {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw]}
+      rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
       components={{
         p: ({ ...props }) => <StyledMarkdownP>{props.children}</StyledMarkdownP>,
         a: ({ ...props }) => (
           <StyledMarkdown
             onClick={(e) => {
               e.preventDefault();
-              window.open(props.href, '_blank');
+              openLink(props.href);
             }}
             href={props.href}
           >
@@ -82,7 +132,7 @@ export const RenderMarkdownTooltip: React.FC<RenderMarkdownProps> = ({ content }
         a: ({ ...props }) => (
           <StyledMarkdown
             onClick={(e) => {
-              window.open(props.href, '_blank');
+              openLink(props.href);
               e.stopPropagation();
             }}
             as="a"
@@ -119,7 +169,7 @@ export const BasicMarkdown: React.FC<RenderMarkdownProps> = ({ content }) => {
         a: ({ ...props }) => (
           <BasicAnchorMarkdown
             onClick={(e) => {
-              window.open(props.href, '_blank');
+              openLink(props.href);
               e.stopPropagation();
             }}
             as="a"
