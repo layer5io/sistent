@@ -13,11 +13,15 @@ const DROPPED_GLOBAL_ATTRIBUTES = new Set([
   'action',
   'encType',
   'hrefLang',
+  'itemProp',
   'media',
   'method',
   'tabIndex',
   'useMap'
 ]);
+
+/** Link schemes RenderMarkdown allows (without the trailing colon). Shared with the click handler. */
+export const ALLOWED_LINK_SCHEMES: readonly string[] = ['http', 'https', 'mailto'];
 
 const DROPPED_LINK_ATTRIBUTES = new Set(['target', 'rel']);
 
@@ -42,6 +46,8 @@ export const markdownSanitizeSchema: SanitizeSchema = {
     a: (defaultAttributes.a ?? []).filter(
       (attribute) => !DROPPED_LINK_ATTRIBUTES.has(typeof attribute === 'string' ? attribute : attribute[0])
     ),
+    // width/height come from the global list (shared with table cells), so they cannot be removed
+    // for img here; RenderMarkdown's img component passes only src, alt and title through.
     img: ['ariaDescribedBy', 'ariaLabel', 'ariaLabelledBy', 'src'],
     div: [],
     '*': (defaultAttributes['*'] ?? []).filter(
@@ -50,7 +56,39 @@ export const markdownSanitizeSchema: SanitizeSchema = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    href: ['http', 'https', 'mailto'],
+    href: [...ALLOWED_LINK_SCHEMES],
     src: ['http', 'https']
   }
+};
+
+const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+const lowerCaseScheme = (value: string): string => {
+  const match = SCHEME.exec(value);
+  return match ? match[0].toLowerCase() + value.slice(match[0].length) : value;
+};
+
+interface HastNodeLike {
+  type: string;
+  properties?: Record<string, unknown>;
+  children?: HastNodeLike[];
+}
+
+const normalizeSchemes = (node: HastNodeLike) => {
+  if (node.type === 'element' && node.properties) {
+    for (const key of ['href', 'src']) {
+      const value = node.properties[key];
+      if (typeof value === 'string') node.properties[key] = lowerCaseScheme(value);
+    }
+  }
+  node.children?.forEach(normalizeSchemes);
+};
+
+/**
+ * Rehype plugin to run between `rehype-raw` and `rehype-sanitize`. The sanitizer's scheme check
+ * is case-sensitive, so `HTTPS://example.com` would lose its URL; this lower-cases only the scheme
+ * part of `href` and `src` and leaves the rest of the URL untouched.
+ */
+export const rehypeLowerCaseSchemes = () => (tree: HastNodeLike) => {
+  normalizeSchemes(tree);
 };

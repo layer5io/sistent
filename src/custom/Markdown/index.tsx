@@ -2,7 +2,11 @@ import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
-import { markdownSanitizeSchema } from './sanitizeSchema';
+import {
+  ALLOWED_LINK_SCHEMES,
+  markdownSanitizeSchema,
+  rehypeLowerCaseSchemes
+} from './sanitizeSchema';
 import {
   BasicAnchorMarkdown,
   StyledMarkdown,
@@ -14,6 +18,7 @@ import {
   StyledMarkdownH4,
   StyledMarkdownH5,
   StyledMarkdownH6,
+  StyledMarkdownImg,
   StyledMarkdownLi,
   StyledMarkdownP,
   StyledMarkdownPre,
@@ -26,7 +31,7 @@ export interface RenderMarkdownProps {
   content: string;
 }
 
-const SAFE_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+const SAFE_LINK_PROTOCOLS = new Set(ALLOWED_LINK_SCHEMES.map((scheme) => `${scheme}:`));
 
 const openLink = (href: string | undefined) => {
   if (!href) return;
@@ -50,9 +55,18 @@ export const RenderMarkdown: React.FC<RenderMarkdownProps> = ({ content }) => {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
+      rehypePlugins={[rehypeRaw, rehypeLowerCaseSchemes, [rehypeSanitize, markdownSanitizeSchema]]}
       components={{
         p: ({ ...props }) => <StyledMarkdownP>{props.children}</StyledMarkdownP>,
+        img: ({ src, alt, title }) => (
+          <StyledMarkdownImg
+            src={src}
+            alt={alt}
+            title={title}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+          />
+        ),
         a: ({ ...props }) => (
           <StyledMarkdown
             onClick={(e) => {

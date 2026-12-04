@@ -147,6 +147,12 @@ describe('RenderMarkdown HTML sanitizing', () => {
   ])('URL scheme: %s', (_label, url) => {
     it('never renders a disallowed scheme in raw HTML links or images', () => {
       const root = renderMd(`<a href="${url}">raw link</a>\n\n<img src="${url}" alt="raw img">`);
+      const rawLink = Array.from(root.querySelectorAll('a')).find(
+        (a) => a.textContent === 'raw link'
+      );
+      expect(rawLink).toBeDefined();
+      expect(rawLink?.hasAttribute('href')).toBe(false);
+      expect(root.querySelectorAll('img').length).toBeGreaterThan(0);
       root.querySelectorAll('a').forEach((a) => {
         expect(normalize(a.getAttribute('href'))).not.toMatch(DISALLOWED_SCHEME);
       });
@@ -159,6 +165,8 @@ describe('RenderMarkdown HTML sanitizing', () => {
       const root = renderMd(
         `[md](${url}) [angle](<${url}>)\n\n![img](${url}) ![angle-img](<${url}>)`
       );
+      expect(root.querySelectorAll('a').length).toBeGreaterThan(0);
+      expect(root.querySelectorAll('img').length).toBeGreaterThan(0);
       root.querySelectorAll('a').forEach((a) => {
         expect(normalize(a.getAttribute('href'))).not.toMatch(DISALLOWED_SCHEME);
       });
@@ -170,6 +178,7 @@ describe('RenderMarkdown HTML sanitizing', () => {
 
   it('removes the href of an angle-bracket javascript link', () => {
     const root = renderMd('[md](<javascript:alert(1)>)');
+    expect(root.querySelector('a')).not.toBeNull();
     expect(normalize(root.querySelector('a')?.getAttribute('href') ?? null)).not.toMatch(
       DISALLOWED_SCHEME
     );
@@ -181,11 +190,43 @@ describe('RenderMarkdown HTML sanitizing', () => {
     expect(hrefs).toEqual(['mailto:a@example.com', '/docs/page', '#section']);
   });
 
-  it('drops target and rel from raw HTML links', () => {
+  it('renders raw HTML links with no target or rel on the anchor', () => {
     const root = renderMd('<a href="https://example.com" target="_blank" rel="opener">x</a>');
     const a = root.querySelector('a');
+    expect(a).not.toBeNull();
     expect(a?.hasAttribute('target')).toBe(false);
     expect(a?.hasAttribute('rel')).toBe(false);
+  });
+
+  it('keeps upper-case-scheme URLs with a lower-cased scheme and still removes javascript:', () => {
+    const root = renderMd(
+      [
+        '[up](HTTPS://example.com/Path?Q=A)',
+        '',
+        '<a href="Https://example.com">raw</a>',
+        '',
+        '![i](HTTPS://example.com/a.png)',
+        '',
+        '[bad](JAVASCRIPT:alert(1))'
+      ].join('\n')
+    );
+    const anchors = Array.from(root.querySelectorAll('a'));
+    const byText = (text: string) => anchors.find((a) => a.textContent === text);
+    expect(byText('up')?.getAttribute('href')).toBe('https://example.com/Path?Q=A');
+    expect(byText('raw')?.getAttribute('href')).toBe('https://example.com');
+    expect(root.querySelector('img')?.getAttribute('src')).toBe('https://example.com/a.png');
+    expect(byText('bad')).toBeDefined();
+    expect(byText('bad')?.hasAttribute('href')).toBe(false);
+  });
+
+  it('renders images with no-referrer, lazy loading and only src, alt and title', () => {
+    const root = renderMd('<img src="https://example.com/a.png" alt="a" width="9999" height="9999">');
+    const img = root.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(img?.getAttribute('loading')).toBe('lazy');
+    expect(img?.hasAttribute('width')).toBe(false);
+    expect(img?.hasAttribute('height')).toBe(false);
   });
 
   it('prefixes id and name values', () => {
@@ -229,6 +270,11 @@ describe('markdown link click handling', () => {
 
     it('does not open javascript: links', () => {
       clickFirstLink('[bad](javascript:alert(1))');
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not open links with a non-http(s)/mailto scheme', () => {
+      clickFirstLink('[irc](irc://chat.example/x)');
       expect(openSpy).not.toHaveBeenCalled();
     });
 
