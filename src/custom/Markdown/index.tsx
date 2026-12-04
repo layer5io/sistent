@@ -1,6 +1,12 @@
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import {
+  ALLOWED_LINK_SCHEMES,
+  markdownSanitizeSchema,
+  rehypeLowerCaseSchemes
+} from './sanitizeSchema';
 import {
   BasicAnchorMarkdown,
   StyledMarkdown,
@@ -12,6 +18,7 @@ import {
   StyledMarkdownH4,
   StyledMarkdownH5,
   StyledMarkdownH6,
+  StyledMarkdownImg,
   StyledMarkdownLi,
   StyledMarkdownP,
   StyledMarkdownPre,
@@ -24,18 +31,47 @@ export interface RenderMarkdownProps {
   content: string;
 }
 
+const SAFE_LINK_PROTOCOLS = new Set(ALLOWED_LINK_SCHEMES.map((scheme) => `${scheme}:`));
+
+const openLink = (href: string | undefined) => {
+  if (!href) return;
+  let url: URL;
+  try {
+    url = new URL(href, window.location.href);
+  } catch {
+    return;
+  }
+  if (!SAFE_LINK_PROTOCOLS.has(url.protocol)) return;
+  window.open(href, '_blank', 'noopener,noreferrer');
+};
+
+/**
+ * Renders markdown, including embedded raw HTML. RenderMarkdown allows a limited set of HTML
+ * elements and attributes and strips the rest (iframes, embeds, `class`/`style` attributes,
+ * `picture`/`source`). Links are limited to http, https and mailto, images to http and https,
+ * and links open in a new tab with `noopener,noreferrer`.
+ */
 export const RenderMarkdown: React.FC<RenderMarkdownProps> = ({ content }) => {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw]}
+      rehypePlugins={[rehypeRaw, rehypeLowerCaseSchemes, [rehypeSanitize, markdownSanitizeSchema]]}
       components={{
         p: ({ ...props }) => <StyledMarkdownP>{props.children}</StyledMarkdownP>,
+        img: ({ src, alt, title }) => (
+          <StyledMarkdownImg
+            src={src}
+            alt={alt}
+            title={title}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+          />
+        ),
         a: ({ ...props }) => (
           <StyledMarkdown
             onClick={(e) => {
               e.preventDefault();
-              window.open(props.href, '_blank');
+              openLink(props.href);
             }}
             href={props.href}
           >
@@ -82,7 +118,7 @@ export const RenderMarkdownTooltip: React.FC<RenderMarkdownProps> = ({ content }
         a: ({ ...props }) => (
           <StyledMarkdown
             onClick={(e) => {
-              window.open(props.href, '_blank');
+              openLink(props.href);
               e.stopPropagation();
             }}
             as="a"
@@ -119,7 +155,7 @@ export const BasicMarkdown: React.FC<RenderMarkdownProps> = ({ content }) => {
         a: ({ ...props }) => (
           <BasicAnchorMarkdown
             onClick={(e) => {
-              window.open(props.href, '_blank');
+              openLink(props.href);
               e.stopPropagation();
             }}
             as="a"
