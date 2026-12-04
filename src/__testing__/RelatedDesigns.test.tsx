@@ -4,6 +4,17 @@ import RelatedDesigns from '../custom/CatalogDetail/RelatedDesigns';
 import type { Pattern } from '../custom/CustomCatalog/CustomCard';
 import { SistentThemeProvider } from '../theme';
 
+// RelatedDesigns -> CustomCard -> CustomTooltip -> Markdown, which eagerly
+// imports the ESM-only react-markdown, remark-gfm, and rehype-raw packages
+// that jest's transformIgnorePatterns excludes from transformation, so those
+// leaf modules are stubbed as CustomTooltip.test.tsx already does.
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
+}));
+jest.mock('remark-gfm', () => ({ __esModule: true, default: () => {} }));
+jest.mock('rehype-raw', () => ({ __esModule: true, default: () => {} }));
+
 // Carousel observes element sizes; jsdom has no ResizeObserver.
 class ResizeObserverMock {
   observe() {}
@@ -38,6 +49,7 @@ const makePattern = (overrides: {
   name: string;
   firstName: string;
   lastName: string;
+  user?: { firstName: string; lastName: string };
 }): Pattern =>
   ({
     patternFile: 'name: test',
@@ -76,10 +88,37 @@ const fabianOtherDesign = makePattern({
   lastName: 'Muoghalu'
 });
 
+// Same author as adaDesign, but with empty nested name fields: the flat
+// author fields are the only joined names available for this card.
+const adaDesignEmptyNested = makePattern({
+  id: 'design-ada-2',
+  userId: 'owner-ada',
+  name: 'Agentic Cloud Cost Monitoring',
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  user: { firstName: '', lastName: '' }
+});
+
+// A different author's design with no joined author fields at all: nothing
+// in the pattern names its author, so the card must not borrow the viewed
+// design's owner while the lookup is pending.
+const unknownAuthorDesign = makePattern({
+  id: 'design-unknown',
+  userId: 'owner-ada',
+  name: 'Mystery Design',
+  firstName: '',
+  lastName: '',
+  user: { firstName: '', lastName: '' }
+});
+
 const baseProps = {
   details: viewedDesign,
   type: 'designs',
-  userProfile: { firstName: 'Fabian', lastName: 'Muoghalu', avatarUrl: 'https://example.com/fabian.png' },
+  userProfile: {
+    firstName: 'Fabian',
+    lastName: 'Muoghalu',
+    avatarUrl: 'https://example.com/fabian.png'
+  },
   technologySVGPath: '/img/meshmodels',
   technologySVGSubpath: 'icons/color',
   orgName: 'Layer5',
@@ -108,10 +147,7 @@ describe('RelatedDesigns', () => {
 
     expect(screen.getByText('Ada Lovelace')).not.toBeNull();
     expect(screen.queryByText('Fabian Muoghalu')).toBeNull();
-    expect(useGetUserProfileByIdQuery).toHaveBeenCalledWith(
-      { id: 'owner-ada' },
-      { skip: false }
-    );
+    expect(useGetUserProfileByIdQuery).toHaveBeenCalledWith({ id: 'owner-ada' }, { skip: false });
   });
 
   it('keeps the viewed design\u2019s owner on the same-author section', () => {
@@ -140,6 +176,57 @@ describe('RelatedDesigns', () => {
     );
 
     expect(screen.getByText('Ada Lovelace')).not.toBeNull();
+    expect(screen.queryByText('Fabian Muoghalu')).toBeNull();
+  });
+
+  it('shows the pattern’s own author fields while the profile lookup is still loading', () => {
+    const loadingHook = jest.fn(() => ({ data: undefined }));
+    renderWithTheme(
+      <RelatedDesigns
+        {...baseProps}
+        detailsByType={{ patterns: [adaDesign] }}
+        patternsPerUser={{ patterns: [] }}
+        filterByType={true}
+        useGetUserProfileByIdQuery={loadingHook}
+      />
+    );
+
+    expect(screen.getByText('Ada Lovelace')).not.toBeNull();
+    expect(screen.queryByText('Fabian Muoghalu')).toBeNull();
+  });
+
+  it('reaches the pattern’s flat author fields when its nested names are empty', () => {
+    // Regression: `??` kept the empty nested strings and never reached the
+    // populated flat fields, so the card rendered a blank author.
+    const loadingHook = jest.fn(() => ({ data: undefined }));
+    renderWithTheme(
+      <RelatedDesigns
+        {...baseProps}
+        detailsByType={{ patterns: [adaDesignEmptyNested] }}
+        patternsPerUser={{ patterns: [] }}
+        filterByType={true}
+        useGetUserProfileByIdQuery={loadingHook}
+      />
+    );
+
+    expect(screen.getByText('Ada Lovelace')).not.toBeNull();
+    expect(screen.queryByText('Fabian Muoghalu')).toBeNull();
+  });
+
+  it('leaves the author unknown instead of borrowing the viewed design’s owner', () => {
+    // A different author's design with no joined author fields must not be
+    // labelled with the viewed design's owner while its lookup is pending.
+    const loadingHook = jest.fn(() => ({ data: undefined }));
+    renderWithTheme(
+      <RelatedDesigns
+        {...baseProps}
+        detailsByType={{ patterns: [unknownAuthorDesign] }}
+        patternsPerUser={{ patterns: [] }}
+        filterByType={true}
+        useGetUserProfileByIdQuery={loadingHook}
+      />
+    );
+
     expect(screen.queryByText('Fabian Muoghalu')).toBeNull();
   });
 });

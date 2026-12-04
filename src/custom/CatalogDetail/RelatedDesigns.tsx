@@ -33,6 +33,9 @@ interface RelatedDesignCardProps {
   type: string;
   onSuggestedPatternClick: (pattern: Pattern) => void;
   userProfile?: UserProfile;
+  // Owner id of the design being viewed, so the card can tell whether the
+  // viewed design's owner profile is a valid fallback for this card.
+  viewedOwnerUserId?: string;
   technologySVGPath: string;
   technologySVGSubpath: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,7 +51,9 @@ interface AuthorNameParts {
  * A card's author name, preferring the looked-up profile, then the author
  * fields joined onto the pattern itself, then the viewed design's owner.
  * The pattern's own fields come before the viewed design's owner so a card
- * never names the wrong author while its lookup is still resolving.
+ * never names the wrong author while its lookup is still resolving. Empty
+ * strings count as unavailable, so a populated field further down the chain
+ * is still reached when an earlier source holds an empty name.
  */
 const authorDisplayName = (
   authorProfile: AuthorNameParts | undefined,
@@ -56,19 +61,34 @@ const authorDisplayName = (
   userProfile?: UserProfile
 ): string => {
   const firstName =
-    authorProfile?.firstName ??
-    pattern.user?.firstName ??
-    pattern.firstName ??
-    userProfile?.firstName ??
+    authorProfile?.firstName ||
+    pattern.user?.firstName ||
+    pattern.firstName ||
+    userProfile?.firstName ||
     '';
   const lastName =
-    authorProfile?.lastName ??
-    pattern.user?.lastName ??
-    pattern.lastName ??
-    userProfile?.lastName ??
+    authorProfile?.lastName ||
+    pattern.user?.lastName ||
+    pattern.lastName ||
+    userProfile?.lastName ||
     '';
   return `${firstName} ${lastName}`.trim();
 };
+
+/**
+ * The viewed design's owner profile is only a valid fallback for a card
+ * whose own owner is that same user. A different author's card must never
+ * be labelled with the viewed design's owner while its own lookup is
+ * pending or has failed; it stays unknown until its own author resolves.
+ */
+const ownerFallbackProfile = (
+  pattern: Pattern,
+  viewedOwnerUserId: string | undefined,
+  userProfile?: UserProfile
+): UserProfile | undefined =>
+  pattern.userId && viewedOwnerUserId && pattern.userId === viewedOwnerUserId
+    ? userProfile
+    : undefined;
 
 /**
  * One card in the related-designs carousel. Resolves the card's own author
@@ -82,6 +102,7 @@ const RelatedDesignCard: React.FC<RelatedDesignCardProps> = ({
   type,
   onSuggestedPatternClick,
   userProfile,
+  viewedOwnerUserId,
   technologySVGPath,
   technologySVGSubpath,
   useGetUserProfileByIdQuery
@@ -91,13 +112,16 @@ const RelatedDesignCard: React.FC<RelatedDesignCardProps> = ({
     { id: pattern.userId },
     { skip: !pattern.userId }
   );
+  // The viewed design's owner is only a fallback when this card belongs to
+  // the same owner; otherwise the card must not borrow that identity.
+  const fallbackProfile = ownerFallbackProfile(pattern, viewedOwnerUserId, userProfile);
   return (
     <CustomCatalogCard
       pattern={pattern}
       patternType={type}
       onCardClick={() => onSuggestedPatternClick(pattern)}
-      UserName={authorDisplayName(authorProfile, pattern, userProfile)}
-      avatarUrl={authorProfile?.avatarUrl ?? pattern.avatarUrl ?? userProfile?.avatarUrl}
+      UserName={authorDisplayName(authorProfile, pattern, fallbackProfile)}
+      avatarUrl={authorProfile?.avatarUrl || pattern.avatarUrl || fallbackProfile?.avatarUrl}
       basePath={technologySVGPath}
       subBasePath={technologySVGSubpath}
       cardTechnologies={true}
@@ -138,14 +162,18 @@ const RelatedDesigns: React.FC<RelatedDesignsProps> = ({
       ? 'Unknown Organization'
       : orgName;
 
-  const carouselItems = filteredPatterns.map((pattern) =>
-    useGetUserProfileByIdQuery ? (
+  const carouselItems = filteredPatterns.map((pattern) => {
+    // The viewed design's owner is only a fallback for the same owner's
+    // cards; a different author's card must not borrow that identity.
+    const fallbackProfile = ownerFallbackProfile(pattern, details.userId, userProfile);
+    return useGetUserProfileByIdQuery ? (
       <RelatedDesignCard
         key={pattern.id}
         pattern={pattern}
         type={type}
         onSuggestedPatternClick={onSuggestedPatternClick}
         userProfile={userProfile}
+        viewedOwnerUserId={details.userId}
         technologySVGPath={technologySVGPath}
         technologySVGSubpath={technologySVGSubpath}
         useGetUserProfileByIdQuery={useGetUserProfileByIdQuery}
@@ -158,8 +186,8 @@ const RelatedDesigns: React.FC<RelatedDesignsProps> = ({
         pattern={pattern}
         patternType={type}
         onCardClick={() => onSuggestedPatternClick(pattern)}
-        UserName={authorDisplayName(undefined, pattern, userProfile)}
-        avatarUrl={pattern.avatarUrl ?? userProfile?.avatarUrl}
+        UserName={authorDisplayName(undefined, pattern, fallbackProfile)}
+        avatarUrl={pattern.avatarUrl || fallbackProfile?.avatarUrl}
         basePath={technologySVGPath}
         subBasePath={technologySVGSubpath}
         cardTechnologies={true}
@@ -172,8 +200,8 @@ const RelatedDesigns: React.FC<RelatedDesignsProps> = ({
           type={{ type: type }}
         />
       </CustomCatalogCard>
-    )
-  );
+    );
+  });
   return (
     <AdditionalContainer>
       <ContentHeading>
