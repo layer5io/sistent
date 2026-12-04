@@ -102,6 +102,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
         technologySVGPath={technologySVGPath}
         technologySVGSubpath={technologySVGSubpath}
         filterByType={false}
+        useGetUserProfileByIdQuery={useGetUserProfileByIdQuery}
       />
       <RelatedDesigns
         details={details}
@@ -115,6 +116,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
         technologySVGPath={technologySVGPath}
         technologySVGSubpath={technologySVGSubpath}
         filterByType={true}
+        useGetUserProfileByIdQuery={useGetUserProfileByIdQuery}
       />
     </div>
   );
