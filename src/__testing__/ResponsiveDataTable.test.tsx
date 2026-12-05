@@ -134,4 +134,21 @@ describe('ResponsiveDataTable', () => {
     );
     expect(mockUpdateCols).toHaveBeenCalled();
   });
+
+  it('wraps the table in a container that wide columns cannot stretch', () => {
+    renderWithTheme(
+      <ResponsiveDataTable
+        data={mockData}
+        columns={mockColumns}
+        tableCols={mockColumns}
+        columnVisibility={mockColumnVisibility}
+      />
+    );
+
+    const container = screen.getByTestId('mui-datatable').parentElement as HTMLElement;
+    const styles = window.getComputedStyle(container);
+    expect(styles.display).toBe('grid');
+    expect(styles.gridTemplateColumns).toBe('minmax(0, 1fr)');
+    expect(styles.width).toBe('100%');
+  });
 });
