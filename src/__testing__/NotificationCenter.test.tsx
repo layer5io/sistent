@@ -34,7 +34,7 @@ describe('NotificationCenter', () => {
   it('lists notification history in the popover and shows an empty state before any exist', () => {
     renderCenter();
 
-    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByLabelText(/^Notifications/));
     expect(screen.queryByText("You're all caught up.")).not.toBeNull();
   });
 
@@ -42,7 +42,7 @@ describe('NotificationCenter', () => {
     notificationStore.add('Workspace invite accepted');
     renderCenter();
 
-    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByLabelText(/^Notifications/));
     fireEvent.click(screen.getByText('Workspace invite accepted'));
 
     // MUI's Badge intentionally keeps rendering the last non-zero value
@@ -55,7 +55,7 @@ describe('NotificationCenter', () => {
     notificationStore.add('Deployment finished');
     renderCenter();
 
-    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByLabelText(/^Notifications/));
     fireEvent.click(screen.getByLabelText('Dismiss notification'));
 
     expect(screen.queryByText('Deployment finished')).toBeNull();
@@ -66,7 +66,7 @@ describe('NotificationCenter', () => {
     notificationStore.add('Second notification');
     renderCenter();
 
-    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByLabelText(/^Notifications/));
     fireEvent.click(screen.getByLabelText('Clear all notifications'));
 
     expect(screen.queryByText("You're all caught up.")).not.toBeNull();
@@ -77,7 +77,7 @@ describe('NotificationCenter', () => {
     notificationStore.add('Keyboard two');
     renderCenter();
 
-    fireEvent.click(screen.getByLabelText('Notifications'));
+    fireEvent.click(screen.getByLabelText(/^Notifications/));
     const items = screen.getAllByRole('button', { name: /Keyboard/ });
 
     fireEvent.keyDown(items[0], { key: 'Enter' });
@@ -94,5 +94,31 @@ describe('NotificationCenter', () => {
     const records = notificationStore.getSnapshot();
     expect(records).toHaveLength(MAX_RECORDS);
     expect(records[0].message).toBe(`Message ${MAX_RECORDS + 4}`);
+  });
+
+  it('includes the unread count in the bell button accessible name', () => {
+    notificationStore.add('One');
+    notificationStore.add('Two');
+    renderCenter();
+
+    expect(screen.getByLabelText('Notifications (2 unread)')).not.toBeNull();
+  });
+
+  it('refreshes relative timestamps while the popover stays open', () => {
+    jest.useFakeTimers();
+    try {
+      notificationStore.add('Old news');
+      renderCenter();
+
+      fireEvent.click(screen.getByLabelText(/^Notifications/));
+      expect(screen.queryByText('just now')).not.toBeNull();
+
+      act(() => {
+        jest.advanceTimersByTime(5 * 60 * 1000);
+      });
+      expect(screen.queryByText('5m ago')).not.toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

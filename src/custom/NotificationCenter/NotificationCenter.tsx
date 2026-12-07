@@ -9,8 +9,8 @@ export interface NotificationCenterProps {
   ariaLabel?: string;
 }
 
-const formatRelativeTime = (timestamp: number): string => {
-  const diffSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+const formatRelativeTime = (timestamp: number, now: number): string => {
+  const diffSeconds = Math.max(0, Math.floor((now - timestamp) / 1000));
   if (diffSeconds < 60) return 'just now';
   const diffMinutes = Math.floor(diffSeconds / 60);
   if (diffMinutes < 60) return `${diffMinutes}m ago`;
@@ -29,6 +29,18 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   const open = Boolean(anchorEl);
 
+  // Shared clock so relative timestamps stay fresh while the popover is open.
+  const [now, setNow] = React.useState<number>(() => Date.now());
+  React.useEffect(() => {
+    if (!open) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  // Expose the unread count to assistive tech, not just via the visual badge.
+  const triggerLabel = unreadCount > 0 ? `${ariaLabel} (${unreadCount} unread)` : ariaLabel;
+
   const handleOpen = (event: React.MouseEvent<HTMLButtonElement>): void => {
     setAnchorEl(event.currentTarget);
   };
@@ -39,7 +51,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   return (
     <>
-      <IconButton aria-label={ariaLabel} onClick={handleOpen}>
+      <IconButton aria-label={triggerLabel} onClick={handleOpen}>
         <Badge badgeContent={unreadCount} color="error" max={99}>
           <BellIcon />
         </Badge>
@@ -96,7 +108,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   >
                     <Typography variant="body2">{notification.message}</Typography>
                     <Typography className="notification-center-item-time" component="p">
-                      {formatRelativeTime(notification.createdAt)}
+                      {formatRelativeTime(notification.createdAt, now)}
                     </Typography>
                   </div>
                   <div className="notification-center-item-actions">
