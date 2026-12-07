@@ -1,19 +1,18 @@
-import { styled } from '@mui/material';
-import { GRAY, LIGHT_GRAY, WHITE } from '../../theme';
+import { styled } from '../../theme';
 
-export const NotificationPopoverContent = styled('div')({
+export const NotificationPopoverContent = styled('div')(({ theme }) => ({
   width: '360px',
   maxHeight: '420px',
   display: 'flex',
   flexDirection: 'column',
-  background: WHITE,
+  background: theme.palette.background.default,
 
   '.notification-center-header': {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '0.75rem 1rem',
-    borderBottom: `1px solid ${LIGHT_GRAY}`
+    borderBottom: `1px solid ${theme.palette.border.default}`
   },
 
   '.notification-center-list': {
@@ -24,17 +23,19 @@ export const NotificationPopoverContent = styled('div')({
   '.notification-center-empty': {
     padding: '2rem 1rem',
     textAlign: 'center',
-    color: GRAY
+    color: theme.palette.text.secondary
   }
-});
+}));
 
-export const NotificationListItemRoot = styled('div')<{ read: boolean }>(({ read }) => ({
+export const NotificationListItemRoot = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'read'
+})<{ read: boolean }>(({ theme, read }) => ({
   display: 'flex',
   alignItems: 'flex-start',
   gap: '0.5rem',
   padding: '0.75rem 1rem',
-  borderBottom: `1px solid ${LIGHT_GRAY}`,
-  background: read ? WHITE : 'rgba(25, 118, 210, 0.06)',
+  borderBottom: `1px solid ${theme.palette.border.default}`,
+  background: read ? theme.palette.background.default : theme.palette.background.hover,
 
   '.notification-center-item-message': {
     margin: 0,
@@ -43,7 +44,7 @@ export const NotificationListItemRoot = styled('div')<{ read: boolean }>(({ read
   },
 
   '.notification-center-item-time': {
-    color: GRAY,
+    color: theme.palette.text.secondary,
     fontSize: '0.75rem',
     marginTop: '0.25rem'
   },

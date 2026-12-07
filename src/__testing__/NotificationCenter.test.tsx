@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { notificationStore } from '../custom/Helpers/Notification';
+import { MAX_RECORDS } from '../custom/Helpers/Notification/notification-store';
 import { NotificationCenter } from '../custom/NotificationCenter';
 import { SistentThemeProvider } from '../theme';
 
@@ -14,7 +15,7 @@ describe('NotificationCenter', () => {
   afterEach(() => {
     // The history store is a module-level singleton shared across every
     // instance, so each test starts from a clean slate.
-    notificationStore.clear();
+    act(() => notificationStore.clear());
   });
 
   it('renders with no unread badge when there is no history', () => {
@@ -69,5 +70,29 @@ describe('NotificationCenter', () => {
     fireEvent.click(screen.getByLabelText('Clear all notifications'));
 
     expect(screen.queryByText("You're all caught up.")).not.toBeNull();
+  });
+
+  it('marks a notification as read from the keyboard (Enter and Space)', () => {
+    notificationStore.add('Keyboard one');
+    notificationStore.add('Keyboard two');
+    renderCenter();
+
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    const items = screen.getAllByRole('button', { name: /Keyboard/ });
+
+    fireEvent.keyDown(items[0], { key: 'Enter' });
+    fireEvent.keyDown(items[1], { key: ' ' });
+
+    expect(notificationStore.getSnapshot().every((record) => record.read)).toBe(true);
+  });
+
+  it('caps retained history at MAX_RECORDS, keeping the newest', () => {
+    for (let i = 0; i < MAX_RECORDS + 5; i += 1) {
+      notificationStore.add(`Message ${i}`);
+    }
+
+    const records = notificationStore.getSnapshot();
+    expect(records).toHaveLength(MAX_RECORDS);
+    expect(records[0].message).toBe(`Message ${MAX_RECORDS + 4}`);
   });
 });

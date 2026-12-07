@@ -85,6 +85,12 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   <div
                     className="notification-center-item-message"
                     onClick={() => !notification.read && markRead(notification.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        if (!notification.read) markRead(notification.id);
+                      }
+                    }}
                     role="button"
                     tabIndex={0}
                   >

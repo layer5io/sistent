@@ -1,7 +1,10 @@
-import { OptionsObject } from 'notistack';
 import React from 'react';
+import type { NotificationHandlerOptions } from './notification-handler';
 
-export type NotificationVariant = OptionsObject['variant'];
+export type NotificationVariant = NonNullable<NotificationHandlerOptions['variant']>;
+
+/** Upper bound on retained history so long-running sessions stay cheap to render. */
+export const MAX_RECORDS = 100;
 
 export interface NotificationRecord {
   id: string;
@@ -20,6 +23,9 @@ type Listener = () => void;
  *
  * This intentionally does not replace notification-handler.ts / notistack -
  * it just mirrors what already flows through that pipeline.
+ *
+ * Client-only: `notify` runs from event handlers, so the store stays empty
+ * during SSR and is not shared across requests in practice.
  */
 class NotificationStore {
   private records: NotificationRecord[] = [];
@@ -44,7 +50,7 @@ class NotificationStore {
       createdAt: Date.now(),
       read: false
     };
-    this.records = [record, ...this.records];
+    this.records = [record, ...this.records].slice(0, MAX_RECORDS);
     this.emit();
   };
 
@@ -85,11 +91,16 @@ export const useNotificationStore = (): {
   dismiss: (id: string) => void;
   clear: () => void;
 } => {
-  const notifications = React.useSyncExternalStore(
-    notificationStore.subscribe,
-    notificationStore.getSnapshot,
+  // useSyncExternalStore is React 18+, but sistent's peer range includes React 17.
+  const [notifications, setNotifications] = React.useState<NotificationRecord[]>(
     notificationStore.getSnapshot
   );
+
+  React.useEffect(() => {
+    const sync = (): void => setNotifications(notificationStore.getSnapshot());
+    sync(); // catch anything added between first render and subscription
+    return notificationStore.subscribe(sync);
+  }, []);
 
   const unreadCount = React.useMemo(
     () => notifications.filter((notification) => !notification.read).length,
