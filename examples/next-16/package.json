@@ -24,7 +24,7 @@
     "react-redux": "^9.2.0"
   },
   "devDependencies": {
-    "eslint": "^8"
+    "eslint": "^10"
   },
   "installConfig": {
     "hoistingLimits": "workspaces"
