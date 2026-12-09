@@ -23,6 +23,14 @@ export const IconWrapper = styled('div', {
   }
 }));
 
+// The zero-minimum track keeps wide columns from stretching the table past its
+// parent, so MUIDataTable's own scroll area handles the overflow (#1861).
+const TableContainer = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  width: '100%'
+});
+
 export const DataTableEllipsisMenu: React.FC<{
   actionsList: NonNullable<Column['options']>['actionsList'];
 }> = ({ actionsList }) => {
@@ -258,18 +266,20 @@ const ResponsiveDataTable = ({
   };
 
   return (
-    <MUIDataTable
-      columns={tableCols ?? []}
-      data={data || []}
-      title={undefined}
-      components={components}
-      options={{
-        ...updatedOptions,
-        elevation: 0,
-        enableNestedDataAccess: '.'
-      }}
-      {...props}
-    />
+    <TableContainer>
+      <MUIDataTable
+        columns={tableCols ?? []}
+        data={data || []}
+        title={undefined}
+        components={components}
+        options={{
+          ...updatedOptions,
+          elevation: 0,
+          enableNestedDataAccess: '.'
+        }}
+        {...props}
+      />
+    </TableContainer>
   );
 };
 
