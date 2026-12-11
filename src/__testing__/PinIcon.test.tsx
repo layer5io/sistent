@@ -69,22 +69,18 @@ describe.each(icons)('$name', ({ Component }) => {
   });
 });
 
-describe('PinIcon and OutlinedPinIcon path comparison', () => {
-  it('renders different path "d" attributes for the two icons', () => {
-    const { container: pinContainer } = renderWithTheme(<PinIcon />);
-    const { container: outlinedContainer } = renderWithTheme(<OutlinedPinIcon />);
+describe('Pin icon path contracts', () => {
+  it('renders the filled pin glyph', () => {
+    const { container } = renderWithTheme(<PinIcon />);
+    expect(container.querySelector('path')?.getAttribute('d')).toBe(
+      'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z'
+    );
+  });
 
-    const pinPath = pinContainer.querySelector('path');
-    const outlinedPath = outlinedContainer.querySelector('path');
-
-    expect(pinPath).not.toBeNull();
-    expect(outlinedPath).not.toBeNull();
-
-    const pinD = pinPath!.getAttribute('d');
-    const outlinedD = outlinedPath!.getAttribute('d');
-
-    expect(pinD).toBeTruthy();
-    expect(outlinedD).toBeTruthy();
-    expect(pinD).not.toBe(outlinedD);
+  it('renders the outlined pin glyph', () => {
+    const { container } = renderWithTheme(<OutlinedPinIcon />);
+    expect(container.querySelector('path')?.getAttribute('d')).toBe(
+      'M14 4v5c0 1.12.37 2.16 1 3H9c.65-.86 1-1.9 1-3V4h4m3-2H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3V4h1c.55 0 1-.45 1-1s-.45-1-1-1z'
+    );
   });
 });
