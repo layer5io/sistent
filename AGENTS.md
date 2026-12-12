@@ -254,6 +254,13 @@ The agent-specific trap: the usual offender is a follow-up commit (review fix, d
 fixup), not the first one. Sign every commit you add, including the ones an automated pass makes
 for you.
 
+## No AI attribution
+
+Never add AI attribution anywhere - commits, pull request descriptions, issues, comments, or
+files: no `Co-Authored-By` or session trailers, no "Generated with" footers, no session links.
+This is enforced for Claude Code sessions, local and cloud, by `.claude/hooks/no-ai-attribution.sh`
+and the `attribution` keys in `.claude/settings.json`.
+
 ## Worktrees and landing a change
 
 - **Work in a treehouse worktree, never in the main clone.** Other agent sessions and the
