@@ -1,5 +1,6 @@
 import React from 'react';
 import { Checkbox, Grid2, List, ListItem, Typography } from '../../../base';
+import { DEFAULT_HEIGHT, DEFAULT_WIDTH } from '../../../constants/constants';
 
 import { KubernetesIcon, LeftArrowIcon, RightArrowIcon, SMPIcon } from '../../../icons';
 import { GithubIcon } from '../../../icons/Github';
@@ -53,6 +54,37 @@ export interface ListItemType {
   id: number;
   name: string;
   kind: string | undefined;
+  kindLogo?: string;
+}
+
+function ItemIcon({
+  kind,
+  kindLogo,
+  className
+}: {
+  kind: string | undefined;
+  kindLogo?: string;
+  className?: string;
+}): JSX.Element {
+  const [failedLogo, setFailedLogo] = React.useState<string>();
+
+  if (kindLogo && kindLogo !== failedLogo) {
+    return (
+      <img
+        src={kindLogo}
+        alt=""
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        style={{ objectFit: 'contain' }}
+        className={className}
+        onError={() => setFailedLogo(kindLogo)}
+      />
+    );
+  }
+
+  return React.cloneElement(getFallbackImageBasedOnKind(kind) || <KubernetesIcon />, {
+    className
+  });
 }
 
 function not<T>(a: T[], b: T[]): T[] {
@@ -244,7 +276,7 @@ function TransferList({
                       label={item.name}
                       onDelete={() => {}}
                       deleteIcon={<SMPIcon />}
-                      icon={getFallbackImageBasedOnKind(item?.kind) || <KubernetesIcon />}
+                      icon={<ItemIcon kind={item?.kind} kindLogo={item?.kindLogo} />}
                     />
                   </Tooltip>
                 ) : (
