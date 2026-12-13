@@ -237,7 +237,6 @@ function assignTemplateSpans(
 export function workspaceActivityLinkTargets(
   activity: WorkspaceActivityLinkSource,
   workspaces: readonly WorkspaceName[],
-  selectedWorkspace: string,
   linkBuilders: WorkspaceActivityLinkBuilders | undefined
 ): DescriptionLinkTarget[] {
   if (!linkBuilders) {
@@ -255,14 +254,13 @@ export function workspaceActivityLinkTargets(
   }
 
   // The workspace id is `actedUpon`. Its display name is the workspace with
-  // that id, or the selected workspace when the id is not in the list. With
-  // no actedUpon there is no workspace id, so the name stays plain text.
+  // that id. When the id is not in the list, or there is no actedUpon, the
+  // name stays plain text so the label never points at another workspace.
   const actedUpon = nonEmpty(activity.actedUpon);
   let workspaceName: string | undefined;
   if (actedUpon) {
     const matchedWorkspace = findWorkspace(workspaces, actedUpon);
-    const selected = workspaces.find((workspace) => workspace.id === selectedWorkspace);
-    workspaceName = nonEmpty(matchedWorkspace?.name) ?? nonEmpty(selected?.name);
+    workspaceName = nonEmpty(matchedWorkspace?.name);
     const workspaceHref = nonEmpty(linkBuilders.getWorkspacePath?.(actedUpon));
     if (workspaceHref && workspaceName && description.includes(workspaceName)) {
       targets.push({
@@ -300,9 +298,7 @@ function findWorkspace(
   return workspaces.find((workspace) => workspace.id === workspaceId);
 }
 
-const EDGE_PUNCTUATION = new Set(
-  ('()[]{}<>"\'`.,;:!?' + '\u201C\u201D\u2018\u2019').split('')
-);
+const EDGE_PUNCTUATION = new Set(('()[]{}<>"\'`.,;:!?' + '\u201C\u201D\u2018\u2019').split(''));
 
 function isWhitespace(character: string): boolean {
   return /\s/.test(character);
@@ -354,10 +350,7 @@ function isWholeTokenSpan(description: string, start: number, end: number): bool
   return covered;
 }
 
-function wholeTokenSpans(
-  description: string,
-  text: string
-): { start: number; end: number }[] {
+function wholeTokenSpans(description: string, text: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   let from = 0;
   while (from < description.length) {

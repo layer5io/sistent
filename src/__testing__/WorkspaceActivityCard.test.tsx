@@ -154,7 +154,6 @@ describe('WorkspaceActivityCard links', () => {
   const description = 'ada@example.com published Checkout in Platform';
 
   const activity = {
-    id: '44444444-4444-4444-8444-444444444444',
     createdAt: CREATED_AT,
     description,
     owner: USER_ID,
@@ -177,7 +176,7 @@ describe('WorkspaceActivityCard links', () => {
       ['Platform', `/workspaces/${WORKSPACE_ID}`]
     ]);
 
-    for (const id of [USER_ID, DESIGN_ID, WORKSPACE_ID, activity.id]) {
+    for (const id of [USER_ID, DESIGN_ID, WORKSPACE_ID]) {
       expect(list.textContent).not.toContain(id);
     }
 
@@ -251,18 +250,17 @@ describe('WorkspaceActivityCard links', () => {
     expect(list.textContent).not.toContain(USER_ID);
   });
 
-  it('uses the selected workspace name when actedUpon is not in the list', () => {
+  it('keeps the workspace name plain when actedUpon is not in the list', () => {
     const otherId = '55555555-5555-4555-8555-555555555555';
     const { container } = renderCard({
       linkBuilders,
       activities: [{ ...activity, actedUpon: otherId }]
     });
     const list = activityList(container);
-    const workspaceLink = [...list.querySelectorAll('a')].find(
-      (anchor) => anchor.textContent === 'Platform'
-    );
+    const anchorTexts = [...list.querySelectorAll('a')].map((anchor) => anchor.textContent);
 
-    expect(workspaceLink?.getAttribute('href')).toBe(`/workspaces/${otherId}`);
+    expect(anchorTexts).not.toContain('Platform');
+    expect(list.textContent).toBe(rowText(description));
     expect(list.textContent).not.toContain(otherId);
   });
 
@@ -637,29 +635,9 @@ describe('WorkspaceActivityCard links', () => {
     expect(anchors[1].previousSibling?.textContent).toBe(' created workspace ');
   });
 
-  it('shows an error when events failed and the feed is empty', () => {
-    renderCard({ activities: [], isEventsError: true });
-
-    expect(screen.getByText('Unable to load workspace activity.')).toBeTruthy();
-    expect(screen.queryByText('No activities found for this workspace.')).toBeNull();
-  });
-
   it('shows the empty state when events loaded and the feed is empty', () => {
-    renderCard({ activities: [], isEventsError: false });
+    renderCard({ activities: [] });
 
     expect(screen.getByText('No activities found for this workspace.')).toBeTruthy();
-    expect(screen.queryByText('Unable to load workspace activity.')).toBeNull();
-  });
-
-  it('keeps the loader in front of the error state while events are loading', () => {
-    const { container } = renderCard({
-      activities: [],
-      isEventsError: true,
-      isEventsLoading: true
-    });
-
-    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
-    expect(screen.queryByText('Unable to load workspace activity.')).toBeNull();
-    expect(screen.queryByText('No activities found for this workspace.')).toBeNull();
   });
 });

@@ -206,14 +206,12 @@ export type TeamHasNoUppercaseId = RequiresKey<CanonicalTeam, 'ID'>;
 // @ts-expect-error - the canonical event construct has no `avatarUrl`
 export type EventResultHasNoAvatarUrl = RequiresKey<CanonicalEventResult, 'avatarUrl'>;
 
-// Workspace activity rows also read `id`, `actedUpon`, and `metadata`
+// Workspace activity rows also read `actedUpon` and `metadata`
 // (`metadata.designId` / `metadata.designName`, plus legacy `design_id` /
 // `design_name` fallbacks). None of those keys exist on EventResult in @meshery/schemas
 // 1.3.44. WorkspaceActivityWidget intersects them locally. Each suppression
 // goes unused (TS2578) the moment the construct gains that key, which is the
 // signal to move the key into the Pick.
-// @ts-expect-error - the canonical event construct has no `id`
-export type EventResultHasNoId = RequiresKey<CanonicalEventResult, 'id'>;
 // @ts-expect-error - the canonical event construct has no `actedUpon`
 export type EventResultHasNoActedUpon = RequiresKey<CanonicalEventResult, 'actedUpon'>;
 // @ts-expect-error - the canonical event construct has no `metadata`

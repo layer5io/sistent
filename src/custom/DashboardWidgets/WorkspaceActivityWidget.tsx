@@ -37,14 +37,13 @@ type CanonicalEventResult = EventComponents['schemas']['EventResult'];
 // that only has those two still type-checks.
 //
 // `owner`, `firstName`, `lastName`, and `email` are picked from EventResult,
-// so a rename upstream fails here. `id`, `actedUpon`, and `metadata` are not
+// so a rename upstream fails here. `actedUpon` and `metadata` are not
 // declared on EventResult in @meshery/schemas 1.3.44. Cloud workspace events
 // still emit them, so they are intersected locally. The RequiresKey
 // suppressions in schemaConstructAliases.ts expire (TS2578) when the construct
 // gains each key. Fold that key into the Pick at that point.
 type Activity = Required<Pick<CanonicalEventResult, 'createdAt' | 'description'>> &
   Partial<Pick<CanonicalEventResult, 'owner' | 'firstName' | 'lastName' | 'email'>> & {
-    id?: string;
     actedUpon?: string;
     metadata?: WorkspaceActivityDesignMetadata;
   };
@@ -62,9 +61,6 @@ interface WorkspaceActivityCardProps {
   isEventsLoading: boolean;
   workspacePagePath: string;
   linkBuilders?: WorkspaceActivityLinkBuilders;
-  // When true, and the feed is not loading, an empty feed shows an error
-  // instead of the empty state.
-  isEventsError?: boolean;
 }
 
 const StyledCard = styled(Card)(({ theme }) => ({
@@ -140,8 +136,7 @@ const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
   workspaces,
   isEventsLoading,
   workspacePagePath,
-  linkBuilders,
-  isEventsError = false
+  linkBuilders
 }) => {
   const theme = useTheme();
 
@@ -154,12 +149,7 @@ const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
   };
 
   const descriptionFor = (activity: Activity) => {
-    const targets = workspaceActivityLinkTargets(
-      activity,
-      workspaces ?? [],
-      selectedWorkspace,
-      linkBuilders
-    );
+    const targets = workspaceActivityLinkTargets(activity, workspaces ?? [], linkBuilders);
     const segments = splitDescriptionIntoSegments(activity.description, targets);
     if (!segments.some((segment) => segment.kind === 'link')) {
       return activity.description;
@@ -229,9 +219,7 @@ const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
         </StyledList>
       ) : (
         <EmptyStateTypography variant="body1" align="left">
-          {isEventsError
-            ? 'Unable to load workspace activity.'
-            : 'No activities found for this workspace.'}
+          No activities found for this workspace.
         </EmptyStateTypography>
       )}
       <CardActions>
