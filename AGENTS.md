@@ -254,6 +254,31 @@ The agent-specific trap: the usual offender is a follow-up commit (review fix, d
 fixup), not the first one. Sign every commit you add, including the ones an automated pass makes
 for you.
 
+## No AI attribution
+
+Never add AI attribution anywhere - commits, pull request descriptions, issues, comments, or
+files: no `Co-Authored-By` or session trailers, no "Generated with" footers, no session links.
+This is enforced for Claude Code sessions, local and cloud, by `.claude/hooks/no-ai-attribution.sh`
+and the `attribution` keys in `.claude/settings.json`.
+
+## Worktrees and landing a change
+
+- **Work in a treehouse worktree, never in the main clone.** Other agent sessions and the
+  no-mistakes pipeline share the main clone. Take a worktree with
+  `treehouse get --lease -b <branch>` (it prints the path; `--base <branch>` starts it from
+  another branch), work there, and release it with `treehouse return <path>` once the change
+  has merged. `treehouse status` lists the pool. Never make one with `git worktree add` or a
+  second clone.
+- **Land every change through no-mistakes, at most three runs per pull request.** Commit in
+  the worktree, then run `no-mistakes axi run --intent "<goal>"` (a clone without a
+  `no-mistakes` remote needs `no-mistakes init` once). `no-mistakes axi status` shows the step
+  and its findings, and `no-mistakes axi respond` answers a review gate. The pipeline reviews,
+  tests, pushes and opens the pull request. Drive it with the vendored skill at
+  `.agents/skills/no-mistakes/SKILL.md`. After the third run, open an issue for anything
+  still flagged and hand the pull request to a human. A run that stopped on a usage limit
+  counts; one cancelled before it did anything does not. Three runs do not waive the merge gate.
+- **A pull request that changes any path outside documentation, the website, and CI merges only with a green no-mistakes run on its current head.** Documentation is `docs/**`. The website (`design.layer5.io`) is `site/**` and root `CNAME`. CI is `.github/workflows/**`. The check is `PR must be raised via no-mistakes`: `review`, `test`, and `document` must each be `completed` in a head-bound attestation.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
