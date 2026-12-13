@@ -75,6 +75,29 @@ describe.each<Mode>(['light', 'dark'])('contained Button colours (%s)', (mode) =
     );
     expect(background('sx')).toBe(normalizeColor(CONSUMER_PURPLE));
   });
+
+  // Bug (review of this fix): the semantic `&:hover` rule tied the disabled rule's
+  // specificity and followed it, so a hovered disabled error button showed its
+  // enabled hover fill once a consumer restored pointer events, as MUI documents
+  // for a `not-allowed` cursor.
+  it('keeps the disabled look on a hovered disabled semantic button', () => {
+    renderIn(
+      mode,
+      <Button
+        variant="contained"
+        color="error"
+        disabled
+        style={{ pointerEvents: 'auto', cursor: 'not-allowed' }}
+        data-testid="disabled"
+      >
+        Delete
+      </Button>
+    );
+    expect(background('disabled', 'hover')).toBe(
+      normalizeColor(theme.palette.background.brand?.disabled)
+    );
+    expect(label('disabled', 'hover')).toBe(normalizeColor(theme.palette.text.disabled));
+  });
 });
 
 describe.each<Mode>(['light', 'dark'])('Modal action buttons (%s)', (mode) => {

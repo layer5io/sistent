@@ -67,16 +67,24 @@ export const MuiButton: Components<Theme>['MuiButton'] = {
               backgroundColor: brand?.default,
               '&:hover': {
                 backgroundColor: brand?.hover
-              },
+              }
+            }
+          },
+          // Listed after the brand default so its flat declarations override it.
+          ...semanticContained,
+          // The disabled look comes last among the contained rules. Its
+          // `&.Mui-disabled` ties the semantic `&:hover` at (0,2,0), so it must
+          // follow it in source order, or a disabled button whose consumer restored
+          // pointer events (for a `not-allowed` cursor) shows the enabled hover fill.
+          {
+            props: { variant: 'contained' },
+            style: {
               '&.Mui-disabled': {
                 color: disabled,
                 backgroundColor: brand?.disabled
               }
             }
           },
-          // Listed after the brand default so its flat declarations override it;
-          // the brand rule's `&.Mui-disabled` still outranks them when disabled.
-          ...semanticContained,
           {
             props: { variant: 'outlined' },
             style: {
