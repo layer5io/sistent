@@ -448,6 +448,50 @@ describe('WorkspaceActivityCard links', () => {
     expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
   });
 
+  it('binds a design named added to its slot when the user is not linkable', () => {
+    const description = 'ada@example.com added design added to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          owner: undefined,
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'added' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['added', `/designs/${DESIGN_ID}`],
+      ['Platform', `/workspaces/${WORKSPACE_ID}`]
+    ]);
+    expect(anchors[0].previousSibling?.textContent).toBe('ada@example.com added design ');
+  });
+
+  it('binds a design named added to its slot when the workspace is not in the list', () => {
+    const description = 'ada@example.com added design added to workspace Platform';
+    const { container } = renderCard({
+      linkBuilders,
+      activities: [
+        {
+          ...activity,
+          actedUpon: '44444444-4444-4444-8444-444444444444',
+          description,
+          metadata: { designId: DESIGN_ID, designName: 'added' }
+        }
+      ]
+    });
+    const anchors = [...activityList(container).querySelectorAll('a')];
+
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
+      ['ada@example.com', `/users/${USER_ID}`],
+      ['added', `/designs/${DESIGN_ID}`]
+    ]);
+    expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
+  });
+
   it('links a removed design whose name repeats the template word', () => {
     const description = 'ada@example.com removed design design from workspace Platform';
     const { container } = renderCard({
