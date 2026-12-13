@@ -448,8 +448,8 @@ describe('WorkspaceActivityCard links', () => {
     expect(anchors[1].previousSibling?.textContent).toBe(' added design ');
   });
 
-  it('binds a design named added to its slot when the user is not linkable', () => {
-    const description = 'ada@example.com added design added to workspace Platform';
+  it('binds a design named added to its slot when the user text is absent from the description', () => {
+    const description = 'grace@example.com added design added to workspace Platform';
     const { container } = renderCard({
       linkBuilders,
       activities: [
@@ -467,7 +467,7 @@ describe('WorkspaceActivityCard links', () => {
       ['added', `/designs/${DESIGN_ID}`],
       ['Platform', `/workspaces/${WORKSPACE_ID}`]
     ]);
-    expect(anchors[0].previousSibling?.textContent).toBe('ada@example.com added design ');
+    expect(anchors[0].previousSibling?.textContent).toBe('grace@example.com added design ');
   });
 
   it('binds a design named added to its slot when the workspace is not in the list', () => {
