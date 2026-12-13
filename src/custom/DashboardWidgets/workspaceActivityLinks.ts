@@ -170,9 +170,14 @@ function matchActivityTemplate(
       cursor += piece.text.length;
       continue;
     }
-    if (piece.slot === 'other') {
+    const value = piece.slot === 'other' ? undefined : values[piece.slot];
+    if (!value) {
       const next = pieces[index + 1];
-      if (!next || next.kind !== 'text') {
+      if (!next) {
+        cursor = description.length;
+        continue;
+      }
+      if (next.kind !== 'text') {
         return undefined;
       }
       const at = description.indexOf(next.text, cursor);
@@ -182,8 +187,7 @@ function matchActivityTemplate(
       cursor = at;
       continue;
     }
-    const value = values[piece.slot];
-    if (!value || !description.startsWith(value, cursor)) {
+    if (piece.slot === 'other' || !description.startsWith(value, cursor)) {
       return undefined;
     }
     placed[piece.slot] = { start: cursor, end: cursor + value.length };
