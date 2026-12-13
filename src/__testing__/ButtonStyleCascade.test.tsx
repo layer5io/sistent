@@ -98,6 +98,26 @@ describe.each<Mode>(['light', 'dark'])('contained Button colours (%s)', (mode) =
     );
     expect(label('disabled', 'hover')).toBe(normalizeColor(theme.palette.text.disabled));
   });
+
+  // Same tie on outlined buttons: their `&:hover` and `&.Mui-disabled` both score
+  // (0,2,0), so the disabled look holds on hover only while it follows the hover rule.
+  it('keeps the disabled look on a hovered disabled outlined button', () => {
+    renderIn(
+      mode,
+      <Button
+        variant="outlined"
+        disabled
+        style={{ pointerEvents: 'auto', cursor: 'not-allowed' }}
+        data-testid="outlined"
+      >
+        Cancel
+      </Button>
+    );
+    expect(background('outlined', 'hover')).toBe(
+      normalizeColor(theme.palette.background.brand?.disabled)
+    );
+    expect(label('outlined', 'hover')).toBe(normalizeColor(theme.palette.text.disabled));
+  });
 });
 
 describe.each<Mode>(['light', 'dark'])('Modal action buttons (%s)', (mode) => {
@@ -113,6 +133,18 @@ describe.each<Mode>(['light', 'dark'])('Modal action buttons (%s)', (mode) => {
     expect(background('danger', 'hover')).toBe(
       normalizeColor(theme.palette.background.error?.hover)
     );
+  });
+
+  // Intent: error is ModalButtonDanger's default colour, not a fixed one, so a
+  // consumer's own `color` prop still takes effect.
+  it("lets a consumer's color prop replace ModalButtonDanger's error default", () => {
+    renderIn(
+      mode,
+      <ModalButtonDanger color="warning" data-testid="danger">
+        Archive
+      </ModalButtonDanger>
+    );
+    expect(background('danger')).toBe(normalizeColor(theme.palette.background.warning?.default));
   });
 
   // Intent (task goal): a consumer's sx and styled() overrides win on
