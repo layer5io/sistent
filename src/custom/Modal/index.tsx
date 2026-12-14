@@ -1,7 +1,12 @@
 import { ButtonProps, DialogProps, styled } from '@mui/material';
 import React, { useRef, useState } from 'react';
 import { Box, Dialog, IconButton, Paper, Typography } from '../../base';
-import { ContainedButton, OutlinedButton, TextButton } from '../../base/Button/Button';
+import {
+  type ButtonProps as BaseButtonProps,
+  ContainedButton,
+  OutlinedButton,
+  TextButton
+} from '../../base/Button/Button';
 import { iconLarge } from '../../constants/iconsSizes';
 import { CloseIcon, FullScreenIcon } from '../../icons';
 import FullScreenExitIcon from '../../icons/Fullscreen/FullScreenExitIcon';
@@ -246,14 +251,17 @@ interface ModalButtonPrimaryProps extends ButtonProps {
   isOpen?: boolean;
 }
 
-// ModalButtonPrimary
+// ModalButtonPrimary keeps every resting and hover colour on flat declarations (no
+// `&.MuiButton-contained` prefix), so a consumer's `sx` or `styled()` override, which
+// lands after them in the same class, wins by source order. A compound selector here
+// would out-specify the consumer again.
 export const ModalButtonPrimary = styled(ContainedButton)<ModalButtonPrimaryProps>(({ theme }) => ({
   backgroundColor: theme.palette.background.brand?.default,
   color: theme.palette.text.constant?.white,
   '&:hover': {
     background: theme.palette.background.brand?.hover
   },
-  '&.MuiButton-contained.Mui-disabled': {
+  '&.Mui-disabled': {
     color: theme.palette.text.constant?.disabled,
     backgroundColor: theme.palette.background.constant?.disabled
   }
@@ -282,14 +290,13 @@ export const ModalButtonTertiary = styled(TextButton)(({ theme }) => ({
   color: theme.palette.text.inverse
 }));
 
-// ModalButtonDanger
-export const ModalButtonDanger = styled(ContainedButton)(({ theme }) => ({
-  backgroundColor: theme.palette.background.error?.default,
-  color: theme.palette.text.constant?.white,
-  '&:hover': {
-    background: theme.palette.background.error?.hover
-  }
-}));
+// ModalButtonDanger takes its red, hover and readable label from the theme's
+// contained `color="error"` style rather than restating them, so it matches every
+// other destructive button and a consumer's `sx` or `styled()` still wins.
+const ErrorContainedButton = (props: BaseButtonProps): JSX.Element => (
+  <ContainedButton color="error" {...props} />
+);
+export const ModalButtonDanger = styled(ErrorContainedButton)({});
 
 const ButtonContainer = styled(Box)(() => ({
   width: '100%',
