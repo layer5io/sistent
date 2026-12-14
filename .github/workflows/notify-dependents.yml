@@ -222,14 +222,30 @@ jobs:
           repository: layer5io/meshery-cloud
           fetch-depth: 1
           token: ${{ secrets.GH_ACCESS_TOKEN }}
+      # No setup-node `cache`: it fails when its lockfile is absent, and which lockfile
+      # meshery-cloud's ui has depends on whether it has moved to pnpm.
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: "npm"
-          cache-dependency-path: ui/package-lock.json
       - name: Make changes to pull request
+        id: bump
         working-directory: ui
-        run: npm install "@sistent/sistent@$RELEASE_VERSION"
+        run: |
+          set -eo pipefail
+          if [ -f pnpm-lock.yaml ]; then
+            # A second lockfile would make the two drift, so refuse rather than add to it.
+            if [ -f package-lock.json ]; then
+              echo "ui has both package-lock.json and pnpm-lock.yaml" >&2
+              exit 1
+            fi
+            # corepack runs the pnpm version pinned by "packageManager" in ui/package.json.
+            corepack enable
+            pnpm add "@sistent/sistent@$RELEASE_VERSION"
+            echo "lockfile=ui/pnpm-lock.yaml" >> "$GITHUB_OUTPUT"
+          else
+            npm install "@sistent/sistent@$RELEASE_VERSION"
+            echo "lockfile=ui/package-lock.json" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create Pull Request
         id: cpr
         uses: peter-evans/create-pull-request@v8
@@ -244,7 +260,7 @@ jobs:
           title: '[Chore]: Update to Sistent v${{ env.RELEASE_VERSION }}'
           add-paths: |
             ui/package.json
-            ui/package-lock.json
+            ${{ steps.bump.outputs.lockfile }}
           body: |
             Update to Sistent v${{ env.RELEASE_VERSION }}
 
