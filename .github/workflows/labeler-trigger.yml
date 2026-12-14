@@ -16,6 +16,7 @@ permissions: {}
 jobs:
   trigger:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     steps:
       - name: Hand off to the Pull Request Labeler workflow
         env:
