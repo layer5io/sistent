@@ -39,7 +39,8 @@ type CanonicalEventResult = EventComponents['schemas']['EventResult'];
 // `owner`, `firstName`, `lastName`, and `email` are picked from EventResult,
 // so a rename upstream fails here. `actedUpon` and `metadata` are not
 // declared on EventResult in @meshery/schemas 1.3.44. Cloud workspace events
-// still emit them, so they are intersected locally. The RequiresKey
+// still emit them, so they are intersected locally. Upstream declared both in
+// 1.3.116 (https://github.com/meshery/schemas/issues/1353). The RequiresKey
 // suppressions in schemaConstructAliases.ts expire (TS2578) when the construct
 // gains each key. Fold that key into the Pick at that point.
 type Activity = Required<Pick<CanonicalEventResult, 'createdAt' | 'description'>> &

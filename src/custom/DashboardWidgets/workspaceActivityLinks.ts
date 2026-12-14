@@ -8,8 +8,10 @@ export interface WorkspaceActivityLinkBuilders {
  * Design identity carried on a workspace event. `designId` and `designName`
  * are the DesignEventIdentity keys. `design_id` and `design_name` are the
  * legacy keys readers still accept when the camelCase key is absent. None of
- * these are declared on EventResult in the installed @meshery/schemas, so the
- * shape lives here until the construct gains them.
+ * these are declared on EventResult in the installed @meshery/schemas 1.3.44,
+ * so the shape lives here. Upstream added `metadata` to EventResult in 1.3.116
+ * (https://github.com/meshery/schemas/issues/1353) and DesignEventIdentity in
+ * 1.3.115; derive from them once sistent moves its schemas dependency there.
  */
 export interface WorkspaceActivityDesignMetadata {
   designId?: string;

@@ -209,7 +209,9 @@ export type EventResultHasNoAvatarUrl = RequiresKey<CanonicalEventResult, 'avata
 // Workspace activity rows also read `actedUpon` and `metadata`
 // (`metadata.designId` / `metadata.designName`, plus legacy `design_id` /
 // `design_name` fallbacks). None of those keys exist on EventResult in @meshery/schemas
-// 1.3.44. WorkspaceActivityWidget intersects them locally. Each suppression
+// 1.3.44; upstream added `actedUpon` and `metadata` in 1.3.116 -
+// https://github.com/meshery/schemas/issues/1353.
+// WorkspaceActivityWidget intersects them locally. Each suppression
 // goes unused (TS2578) the moment the construct gains that key, which is the
 // signal to move the key into the Pick.
 // @ts-expect-error - the canonical event construct has no `actedUpon`
