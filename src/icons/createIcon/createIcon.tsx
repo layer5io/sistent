@@ -7,13 +7,15 @@ import { IconProps } from '../types';
  */
 export interface CreateIconOptions {
   /**
-   * The SVG viewBox fallback when neither the caller nor defaultProps supplies one.
+   * The fallback viewBox for this icon. An explicitly supplied viewBox in
+   * defaultProps or caller props takes precedence, including undefined.
    * @default '0 0 24 24'
    */
   viewBox?: string;
 
   /**
-   * The SVG path or elements to render inside the SVG.
+   * Custom SVG content, or a callback that receives the merged icon props.
+   * A callback or truthy React node takes precedence over d.
    */
   path?: React.ReactNode | ((props: IconProps) => React.ReactNode);
 
@@ -34,9 +36,12 @@ export interface CreateIconOptions {
 }
 
 /**
- * Factory function to create reusable, consistent SVG icon components.
- * Standardizes prop handling (width, height, fill, viewBox, title), default values,
- * and ref forwarding across icons.
+ * Creates an icon component that forwards its ref to the root SVG. Import
+ * `createIcon` and `CreateIconOptions` from `@sistent/sistent`.
+ *
+ * Caller props override configured defaults. An omitted viewBox or xmlns
+ * uses its configured or built-in default. An explicit undefined omits the
+ * corresponding SVG attribute. A nonempty title renders an SVG title element.
  *
  * @param options - Configuration options for the icon (viewBox, path, d, displayName, defaultProps).
  * @returns A React forwardRef component rendering the SVG icon.
