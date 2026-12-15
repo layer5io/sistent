@@ -15,9 +15,7 @@ if (iconEntries.length === 0) {
 }
 
 function renderWithTheme(ui: React.ReactElement) {
-  return render(
-    <SistentThemeProviderWithoutBaseLine>{ui}</SistentThemeProviderWithoutBaseLine>
-  );
+  return render(<SistentThemeProviderWithoutBaseLine>{ui}</SistentThemeProviderWithoutBaseLine>);
 }
 
 describe.each(iconEntries)('%s', (_name, IconComponent) => {
@@ -28,5 +26,32 @@ describe.each(iconEntries)('%s', (_name, IconComponent) => {
     expect(svg).not.toBeNull();
     expect(svg!.getAttribute('width')).toBe('32');
     expect(svg!.getAttribute('height')).toBe('24');
+  });
+});
+
+describe.each([
+  ['AddIcon', AllIcons.AddIcon],
+  ['AccessTimeIcon', AllIcons.AccessTimeIcon]
+] as const)('%s', (_name, IconComponent) => {
+  it('preserves the default viewBox and forwards SVG overrides and refs', () => {
+    const ref = React.createRef<SVGSVGElement>();
+    const { getByRole, rerender } = render(<IconComponent aria-label="Example" role="img" />);
+    expect(getByRole('img', { name: 'Example' }).getAttribute('viewBox')).toBe('0 0 24 24');
+
+    rerender(
+      <IconComponent
+        ref={ref}
+        aria-label="Example"
+        role="img"
+        viewBox="0 0 32 32"
+        width={32}
+        height={24}
+      />
+    );
+    const svg = getByRole('img', { name: 'Example' });
+    expect(ref.current).toBe(svg);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 32 32');
+    expect(svg.getAttribute('width')).toBe('32');
+    expect(svg.getAttribute('height')).toBe('24');
   });
 });

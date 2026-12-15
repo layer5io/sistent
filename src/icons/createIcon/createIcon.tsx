@@ -7,7 +7,7 @@ import { IconProps } from '../types';
  */
 export interface CreateIconOptions {
   /**
-   * The icon SVG viewBox.
+   * The SVG viewBox fallback when neither the caller nor defaultProps supplies one.
    * @default '0 0 24 24'
    */
   viewBox?: string;
@@ -41,17 +41,18 @@ export interface CreateIconOptions {
  * @param options - Configuration options for the icon (viewBox, path, d, displayName, defaultProps).
  * @returns A React forwardRef component rendering the SVG icon.
  */
-export function createIcon(options: CreateIconOptions): React.ForwardRefExoticComponent<
-  IconProps & React.RefAttributes<SVGSVGElement>
-> {
+export function createIcon(
+  options: CreateIconOptions
+): React.ForwardRefExoticComponent<IconProps & React.RefAttributes<SVGSVGElement>> {
   const {
-    viewBox = '0 0 24 24',
+    viewBox: defaultViewBox = '0 0 24 24',
     d: pathDefinition,
     path: pathElement,
     displayName,
     defaultProps = {}
   } = options;
 
+  /** Renders the configured icon and forwards the ref to its SVG element. */
   const Comp = React.forwardRef<SVGSVGElement, IconProps>((props, ref) => {
     const mergedProps = { ...defaultProps, ...props };
     const {
@@ -59,6 +60,7 @@ export function createIcon(options: CreateIconOptions): React.ForwardRefExoticCo
       height = DEFAULT_HEIGHT,
       fill = DEFAULT_FILL_NONE,
       title,
+      viewBox = defaultViewBox,
       ...rest
     } = mergedProps;
 

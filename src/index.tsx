@@ -127,8 +127,4 @@ export {
   type TeamSearchFieldProps
 } from './custom/DashboardWidgets/GettingStartedWidget/TeamSearchField';
 
-export {
-  createIcon,
-  type CreateIconOptions
-} from './icons/createIcon';
-
+export { createIcon, type CreateIconOptions } from './icons/createIcon';
