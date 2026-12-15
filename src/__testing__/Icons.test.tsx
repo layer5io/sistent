@@ -67,5 +67,8 @@ describe.each([
     expect(svg.getAttribute('xmlns')).toBe('urn:example:icons');
     expect(svg.getAttribute('width')).toBe('32');
     expect(svg.getAttribute('height')).toBe('24');
+
+    rerender(<IconComponent aria-label="Example" role="img" xmlns={undefined} />);
+    expect(getByRole('img', { name: 'Example' }).hasAttribute('xmlns')).toBe(false);
   });
 });
