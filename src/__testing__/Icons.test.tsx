@@ -15,10 +15,7 @@ const iconEntries = Object.entries(AllIcons).filter(
         value !== null &&
         '$$typeof' in value &&
         value.$$typeof === Symbol.for('react.forward_ref')))
-) as [
-  string,
-  React.ComponentType<IconProps> | React.ForwardRefExoticComponent<IconProps>
-][];
+) as [string, React.ComponentType<IconProps> | React.ForwardRefExoticComponent<IconProps>][];
 
 if (iconEntries.length === 0) {
   throw new Error('No icon components found — is src/icons/index.ts exporting correctly?');
@@ -68,7 +65,11 @@ describe.each([
     expect(svg.getAttribute('width')).toBe('32');
     expect(svg.getAttribute('height')).toBe('24');
 
-    rerender(<IconComponent aria-label="Example" role="img" xmlns={undefined} />);
-    expect(getByRole('img', { name: 'Example' }).hasAttribute('xmlns')).toBe(false);
+    rerender(
+      <IconComponent aria-label="Example" role="img" xmlns={undefined} viewBox={undefined} />
+    );
+    const svgWithoutOverrides = getByRole('img', { name: 'Example' });
+    expect(svgWithoutOverrides.hasAttribute('xmlns')).toBe(false);
+    expect(svgWithoutOverrides.hasAttribute('viewBox')).toBe(false);
   });
 });

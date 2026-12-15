@@ -54,13 +54,13 @@ export function createIcon(
 
   /** Renders the configured icon and forwards the ref to its SVG element. */
   const Comp = React.forwardRef<SVGSVGElement, IconProps>((props, ref) => {
-    const mergedProps = { ...defaultProps, ...props };
+    const mergedProps = { viewBox: defaultViewBox, ...defaultProps, ...props };
     const {
       width = DEFAULT_WIDTH,
       height = DEFAULT_HEIGHT,
       fill = DEFAULT_FILL_NONE,
       title,
-      viewBox = defaultViewBox,
+      viewBox,
       ...rest
     } = mergedProps;
 
