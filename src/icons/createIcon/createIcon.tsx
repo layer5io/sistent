@@ -61,6 +61,7 @@ export function createIcon(
       fill = DEFAULT_FILL_NONE,
       title,
       viewBox = defaultViewBox,
+      xmlns = 'http://www.w3.org/2000/svg',
       ...rest
     } = mergedProps;
 
@@ -80,7 +81,7 @@ export function createIcon(
         width={width}
         height={height}
         fill={fill}
-        xmlns="http://www.w3.org/2000/svg"
+        xmlns={xmlns}
         viewBox={viewBox}
       >
         {title && <title>{title}</title>}
