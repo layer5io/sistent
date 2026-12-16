@@ -179,16 +179,16 @@ const isStringArray = (value: unknown): value is string[] =>
  * compile, so this table cannot drift behind the union.
  */
 const MESHERY_EXTENSION_EVENT_DATA_CHECKS = {
-  K8S_CONTEXTS_UPDATED: data => isStringArray(data.selectedK8sContexts),
-  OPEN_VIEW_SCOPED_TO_DESIGN: data => isString(data.designId) && isString(data.designName),
-  OPEN_DESIGN_IN_EXTENSION: data => isString(data.designId) && isString(data.designName),
-  OPEN_VIEW_IN_EXTENSION: data => isString(data.viewId) && isString(data.viewName),
-  MERGE_DESIGN: data => isString(data.id) && isString(data.name),
-  DISPATCH_TO_MESHERY_STORE: data =>
+  K8S_CONTEXTS_UPDATED: (data) => isStringArray(data.selectedK8sContexts),
+  OPEN_VIEW_SCOPED_TO_DESIGN: (data) => isString(data.designId) && isString(data.designName),
+  OPEN_DESIGN_IN_EXTENSION: (data) => isString(data.designId) && isString(data.designName),
+  OPEN_VIEW_IN_EXTENSION: (data) => isString(data.viewId) && isString(data.viewName),
+  MERGE_DESIGN: (data) => isString(data.id) && isString(data.name),
+  DISPATCH_TO_MESHERY_STORE: (data) =>
     isString(data.type) && (data.payload === undefined || isRecord(data.payload)),
-  FeatureRequiresUserAccount: data => isString(data.feature),
-  MISSING_PERMISSION: data => isString(data.keyId),
-  MISSING_CAPABILITY: data => isString(data.capabilityId)
+  FeatureRequiresUserAccount: (data) => isString(data.feature),
+  MISSING_PERMISSION: (data) => isString(data.keyId),
+  MISSING_CAPABILITY: (data) => isString(data.capabilityId)
 } as const satisfies Record<MesheryExtensionEventType, (data: Record<string, unknown>) => boolean>;
 
 /**
@@ -344,18 +344,18 @@ export const reportInjectedCapabilities = (
       advertisedVersion === undefined || advertisedVersion === MESHERY_EXTENSION_CONTRACT_VERSION
         ? null
         : { host: advertisedVersion, extension: MESHERY_EXTENSION_CONTRACT_VERSION },
-    missing: MESHERY_EXTENSION_CAPABILITIES.filter(key => provided[key] === undefined),
+    missing: MESHERY_EXTENSION_CAPABILITIES.filter((key) => provided[key] === undefined),
     // `hooks` itself being absent is already reported as a missing capability;
     // reporting all three hooks again would be noise, so only look inside when
     // the bag is actually there.
     missingHooks:
       provided.hooks === undefined
         ? []
-        : MESHERY_EXTENSION_HOOKS.filter(hook => hooks[hook] === undefined),
+        : MESHERY_EXTENSION_HOOKS.filter((hook) => hooks[hook] === undefined),
     deprecated: Object.entries(MESHERY_EXTENSION_DEPRECATED_CAPABILITIES)
       .filter(([key]) => provided[key] !== undefined)
       .map(([provided_, replacement]) => ({ provided: provided_, replacement })),
-    unrecognized: providedKeys.filter(key => !known.has(key))
+    unrecognized: providedKeys.filter((key) => !known.has(key))
   };
 };
 

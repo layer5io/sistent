@@ -97,7 +97,7 @@ export const StyledMarkdownImg = styled('img')({
   maxWidth: '100%'
 });
 
-export const StyledMarkdownPre= styled('pre')(({ theme }) => ({
+export const StyledMarkdownPre = styled('pre')(({ theme }) => ({
   background: theme.palette.background.code,
   whiteSpace: 'pre-line',
   fontFamily: 'inherit'

@@ -1,5 +1,10 @@
 import { FC } from 'react';
-import { DEFAULT_HEIGHT, DEFAULT_WIDTH, DEFAULT_FILL, KEPPEL_GREEN_FILL } from '../../constants/constants';
+import {
+  DEFAULT_FILL,
+  DEFAULT_HEIGHT,
+  DEFAULT_WIDTH,
+  KEPPEL_GREEN_FILL
+} from '../../constants/constants';
 import { CustomIconProps } from '../types';
 
 const DEFAULT_PRIMARY_FILL = '#51636B';

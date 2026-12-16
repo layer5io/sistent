@@ -1,4 +1,3 @@
-import React from 'react';
 import { DEFAULT_HEIGHT, DEFAULT_WIDTH } from '../../constants/constants';
 import { IconProps } from '../types';
 
@@ -20,15 +19,7 @@ export const CheckboxIcon = ({
     fill="none"
     {...props}
   >
-    <rect
-      x="3"
-      y="3"
-      width="18"
-      height="18"
-      rx="2"
-      stroke={innerRectStroke}
-      strokeWidth="1.5"
-    />
+    <rect x="3" y="3" width="18" height="18" rx="2" stroke={innerRectStroke} strokeWidth="1.5" />
   </svg>
 );
 

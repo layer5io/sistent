@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Typography, Button, Stack } from '../../base';
+import { Box, Button, Stack, Typography } from '../../base';
 import { useTheme } from '../../theme';
 
 export interface WidgetEmptyStateProps {
@@ -19,7 +19,7 @@ export interface WidgetEmptyStateProps {
 export const WidgetEmptyState: React.FC<WidgetEmptyStateProps> = ({
   message = 'No data available',
   icon,
-  action,
+  action
 }) => {
   const theme = useTheme();
 
@@ -35,7 +35,7 @@ export const WidgetEmptyState: React.FC<WidgetEmptyStateProps> = ({
         height: '100%',
         width: '100%',
         minHeight: '120px',
-        p: 3,
+        p: 3
       }}
     >
       <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
@@ -49,8 +49,8 @@ export const WidgetEmptyState: React.FC<WidgetEmptyStateProps> = ({
               justifyContent: 'center',
               '& svg': {
                 width: 48,
-                height: 48,
-              },
+                height: 48
+              }
             }}
           >
             {icon}
@@ -66,18 +66,13 @@ export const WidgetEmptyState: React.FC<WidgetEmptyStateProps> = ({
           sx={{
             color: theme.palette.text.secondary,
             textAlign: 'center',
-            maxWidth: '280px',
+            maxWidth: '280px'
           }}
         >
           {message}
         </Typography>
         {action && (
-          <Button
-            variant="outlined"
-            size="small"
-            onClick={action.onClick}
-            sx={{ mt: 0.5 }}
-          >
+          <Button variant="outlined" size="small" onClick={action.onClick} sx={{ mt: 0.5 }}>
             {action.label}
           </Button>
         )}

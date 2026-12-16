@@ -1,5 +1,4 @@
 import { MenuItem as MuiMenuItem, MenuItemProps as MuiMenuItemProps } from '@mui/material';
-import React from 'react';
 import {
   useHasPermission,
   type PermissionAction,

@@ -13,8 +13,8 @@ import {
 
 /** A host bag that satisfies the contract exactly, built from the contract itself. */
 const satisfyingInjectProps = () => ({
-  ...Object.fromEntries(MESHERY_EXTENSION_CAPABILITIES.map(key => [key, () => null])),
-  hooks: Object.fromEntries(MESHERY_EXTENSION_HOOKS.map(hook => [hook, () => null]))
+  ...Object.fromEntries(MESHERY_EXTENSION_CAPABILITIES.map((key) => [key, () => null])),
+  hooks: Object.fromEntries(MESHERY_EXTENSION_HOOKS.map((hook) => [hook, () => null]))
 });
 
 describe('Meshery extension contract — event literals', () => {
