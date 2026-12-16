@@ -151,6 +151,8 @@ Run the following command before commiting the changes:
 make lint
 ```
 
+`make lint` only checks formatting and runs Eslint; it never changes a file. If it reports formatting issues, run `make format-fix` to rewrite them, review the diff, then run `make lint` again.
+
 # Project Directory Structure
 
 ## Overview of `/src` Directory

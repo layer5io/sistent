@@ -9,7 +9,8 @@ make setup         # npm install
 make build         # npm run build
 make build-watch   # npm run build:watch
 make format-check  # prettier --check "**/*.{ts,tsx,md}" --config ./.prettierrc
-make lint          # prettier --write "**/*.{ts,tsx,md}" --config ./.prettierrc && eslint .
+make format-fix    # prettier --write "**/*.{ts,tsx,md}" --config ./.prettierrc
+make lint          # prettier --check "**/*.{ts,tsx,md}" --config ./.prettierrc && eslint . (never writes files)
 make tests         # jest
 ```
 

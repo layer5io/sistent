@@ -48,10 +48,16 @@ To check if your code meets the formatting standards, you can run:
 make format-check
 ```
 
-To run Eslint:
+To check formatting and run Eslint (neither command changes any file):
 
 ```
 make lint
+```
+
+To rewrite files in place to match the formatting standards:
+
+```
+make format-fix
 ```
 
 To run tests:

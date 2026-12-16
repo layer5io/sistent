@@ -228,10 +228,11 @@ covers only the runtime default import and is not published.
 
 ## Repo state that looks broken but is pre-existing
 
-`prettier --check` fails on dozens of files and `tsc --noEmit` reports errors across `src/`
-(including missing `@types/jest` wiring for `src/__testing__`). Neither is a CI gate - CI runs
-`.github/workflows/node-checks.yml` (lint + build) and `jest`. Do not assume you caused these;
-do not mass-reformat to "fix" them.
+`tsc --noEmit` reports errors across `src/` (including missing `@types/jest` wiring for
+`src/__testing__`). It is not a CI gate - CI runs `.github/workflows/node-checks.yml` (`make lint`,
+which checks formatting and runs Eslint without writing files, then `make format-check`, build and
+`jest`). Do not assume you caused the `tsc` errors. Formatting is a gate: run `make format-fix` to
+rewrite files, and keep that rewrite in its own `style:` commit rather than mixed into a change.
 
 A type contract can still be gated, just not by a type-only assertion file: jest transforms with
 `@swc/jest`, which strips types without checking them, so such a file passes no matter what it

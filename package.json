@@ -32,8 +32,8 @@
   },
   "lint-staged": {
     "*.{ts,tsx,md}": [
-      "prettier --write",
-      "eslint --fix"
+      "prettier --check",
+      "eslint"
     ]
   },
   "config": {
