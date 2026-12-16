@@ -55,6 +55,20 @@ describe('UserSearchField type-ahead wiring', () => {
     expect(props.fetchSearchedUsers).toHaveBeenCalledWith('jane');
   });
 
+  // Intent: a person finds someone by typing their full address. The callers'
+  // HTTP clients encode query values themselves, so any encoding here reaches
+  // the server twice (`a@b` as `a%2540b`) and no address matches.
+  it.each(['priya.raman+ops@contoso.example', '100%', '50%25 off'])(
+    'hands the search callback %p exactly as typed',
+    (typed) => {
+      const { props, input } = renderField();
+
+      fireEvent.change(input, { target: { value: typed } });
+
+      expect(props.fetchSearchedUsers).toHaveBeenLastCalledWith(typed);
+    }
+  );
+
   it('opens the suggestion list with matching users as the query is typed', async () => {
     const { input } = renderField({ usersSearch: 'jane' });
 
