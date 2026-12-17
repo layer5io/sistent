@@ -62,9 +62,9 @@ make tests
 
 ### Which build your project gets
 
-The package ships a CommonJS build and an ES module build of the same code. Bundlers such as
-webpack, Rspack, Turbopack and Vite pick the ES module build through the `module` field. Node.js and
-Jest use the CommonJS build through `main`. You do not need to configure anything.
+The package ships a CommonJS build and an ES module build of the same code. Bundlers, Node.js and
+Jest all use the CommonJS build, so the data table and the components around it share one copy of
+Material UI. You do not need to configure anything.
 
 ### Continuous Integration
 
