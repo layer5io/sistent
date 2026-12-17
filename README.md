@@ -60,6 +60,12 @@ To run tests:
 make tests
 ```
 
+### Which build your project gets
+
+The package ships a CommonJS build and an ES module build of the same code. Bundlers such as
+webpack, Rspack, Turbopack and Vite pick the ES module build through the `module` field. Node.js and
+Jest use the CommonJS build through `main`. You do not need to configure anything.
+
 ### Continuous Integration
 
 #### Automated Integration Testing with Meshery UI

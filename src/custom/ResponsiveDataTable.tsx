@@ -1,4 +1,4 @@
-import MUIDataTable from '@sistent/mui-datatables';
+import muiDataTables from '@sistent/mui-datatables';
 import type { MUIDataTableColumn, MUIDataTableOptions } from 'mui-datatables';
 import React, { useCallback } from 'react';
 import { Checkbox, Collapse, ListItemIcon, ListItemText, Menu, MenuItem } from '../base';
@@ -10,6 +10,10 @@ import { ColView } from './Helpers/ResponsiveColumns/responsive-coulmns.tsx';
 import { TableAction } from './TableActions';
 import { TooltipIcon } from './TooltipIconButton';
 import { WidgetEmptyState } from './WidgetEmptyState';
+
+// The package ships CommonJS only. webpack and esbuild hand an `.mjs` importer
+// its whole exports object as the default, with the component under `.default`.
+const MUIDataTable = (muiDataTables as { default?: typeof muiDataTables }).default ?? muiDataTables;
 
 export const IconWrapper = styled('div', {
   shouldForwardProp: (prop) => prop !== 'disabled'

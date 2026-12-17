@@ -29,6 +29,7 @@
  */
 import { execFile } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { pathToFileURL } from 'url';
 
@@ -66,6 +67,112 @@ const esmLinkErrors = async (entry: string): Promise<string[]> => {
   }
 };
 
+/**
+ * The files of this package a consumer's bundler pulls in when its code both
+ * `import`s and `require`s it by name, as Meshery UI does. The package is
+ * installed into a throwaway consumer's `node_modules`, so resolution goes
+ * through its `module`, `main` and any `exports` map as it would for a consumer.
+ */
+const bundledEntries = async (): Promise<string[]> => {
+  const esbuild = await loadEsbuild();
+  // realpath: on macOS tmpdir() is behind a symlink, and esbuild then reports
+  // metafile inputs as `../../..` paths that never match the prefix below.
+  const consumer = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-consumer-')));
+  try {
+    const scope = path.join(consumer, 'node_modules', '@sistent');
+    fs.mkdirSync(scope, { recursive: true });
+    // A junction, unlike a directory symlink, needs no elevated rights on Windows.
+    fs.symlinkSync(ROOT, path.join(scope, 'sistent'), 'junction');
+    const { metafile } = await esbuild.build({
+      absWorkingDir: consumer,
+      stdin: {
+        contents: `import * as a from '@sistent/sistent'; const b = require('@sistent/sistent'); console.log(a, b);`,
+        resolveDir: consumer
+      },
+      bundle: true,
+      write: false,
+      metafile: true,
+      platform: 'browser',
+      preserveSymlinks: true,
+      // Set explicitly: left to its default, esbuild falls back to `main` for a
+      // package that is also required, which webpack and Turbopack do not.
+      mainFields: ['module', 'main'],
+      plugins: [
+        {
+          name: 'externalize-dependencies',
+          setup(build) {
+            build.onResolve({ filter: /^[^./]/ }, (args) =>
+              args.path === '@sistent/sistent' || path.isAbsolute(args.path)
+                ? undefined
+                : { path: args.path, external: true }
+            );
+          }
+        }
+      ],
+      logLevel: 'silent'
+    });
+    const prefix = 'node_modules/@sistent/sistent/';
+    return Object.keys(metafile.inputs)
+      .filter((input) => input.startsWith(`${prefix}dist/`))
+      .map((input) => input.slice(prefix.length));
+  } finally {
+    fs.rmSync(consumer, { recursive: true, force: true });
+  }
+};
+
+/**
+ * Renders the data table from the ESM bundle, linked by a bundler that gives an
+ * `.mjs` importer strict CommonJS interop. Linking cleanly is not enough: a
+ * default import that resolves to the wrong object fails only at render.
+ */
+const renderDataTable = async (): Promise<string> => {
+  const esbuild = await loadEsbuild();
+  const { outputFiles } = await esbuild.build({
+    absWorkingDir: ROOT,
+    stdin: {
+      contents: `
+        import createCache from '@emotion/cache';
+        import { CacheProvider } from '@emotion/react';
+        import { createElement as h } from 'react';
+        import { renderToString } from 'react-dom/server';
+        import { ResponsiveDataTable, SistentThemeProvider } from './dist/index.mjs';
+
+        const table = h(ResponsiveDataTable, {
+          data: [['alpha']],
+          columns: ['name'],
+          columnVisibility: { name: true },
+          tableCols: ['name'],
+          updateCols: () => {},
+          options: {}
+        });
+        process.stdout.write(
+          renderToString(
+            h(CacheProvider, { value: createCache({ key: 'k' }) }, h(SistentThemeProvider, null, table))
+          )
+        );`,
+      resolveDir: ROOT
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    mainFields: ['module', 'main'],
+    logLevel: 'silent'
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-render-'));
+  try {
+    const bundle = path.join(dir, 'render.js');
+    fs.writeFileSync(bundle, outputFiles[0].text);
+    return await new Promise((resolve, reject) => {
+      execFile(process.execPath, [bundle], (error, stdout, stderr) =>
+        error ? reject(new Error(stderr)) : resolve(stdout)
+      );
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 /** Error from Node natively importing `entry`; empty when it loads. */
 const nativeImportError = (entry: string): Promise<string> =>
   new Promise((resolve) => {
@@ -91,6 +198,25 @@ describe('ESM bundle', () => {
     'links every import against its dependency ESM entry',
     async () => {
       expect(await esmLinkErrors(ESM)).toEqual([]);
+    },
+    120_000
+  );
+
+  // `module` selects the ESM build for bundlers. An `exports` map with separate
+  // `import` and `require` conditions would ship both builds instead, with two
+  // copies of every React context.
+  (built ? it : it.skip)(
+    'is the one copy a bundler takes, for both import and require',
+    async () => {
+      expect(await bundledEntries()).toEqual(['dist/index.mjs']);
+    },
+    120_000
+  );
+
+  (built ? it : it.skip)(
+    'renders the data table when bundled',
+    async () => {
+      expect(await renderDataTable()).toContain('alpha');
     },
     120_000
   );

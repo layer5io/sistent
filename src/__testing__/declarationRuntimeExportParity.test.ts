@@ -24,8 +24,8 @@
  *
  * Runtime exports are read the way consumers read them: `cjs-module-lexer` is
  * what Node itself uses to expose a CommonJS module's named exports to `import`,
- * and `package.json` points both `main` and `module` at the CommonJS bundle.
- * Declared exports are read with the TypeScript checker, because the bundle
+ * and Node follows `package.json`'s `main` to the CommonJS bundle. Declared
+ * exports are read with the TypeScript checker, because the bundle
  * re-exports types and values in the same `export { ... }` lists and only the
  * checker can tell them apart - a type-only export correctly has no runtime
  * counterpart.
