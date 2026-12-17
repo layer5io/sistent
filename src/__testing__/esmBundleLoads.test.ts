@@ -29,6 +29,7 @@
  */
 import { execFile } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { pathToFileURL } from 'url';
 
@@ -68,28 +69,52 @@ const esmLinkErrors = async (entry: string): Promise<string[]> => {
 
 /**
  * The files of this package a consumer's bundler pulls in when its code both
- * `import`s and `require`s it, as Meshery UI does.
+ * `import`s and `require`s it by name, as Meshery UI does. The package is
+ * installed into a throwaway consumer's `node_modules`, so resolution goes
+ * through its `module`, `main` and any `exports` map as it would for a consumer.
  */
 const bundledEntries = async (): Promise<string[]> => {
   const esbuild = await loadEsbuild();
-  const pkg = JSON.stringify(ROOT);
-  const { metafile } = await esbuild.build({
-    absWorkingDir: ROOT,
-    stdin: {
-      contents: `import * as a from ${pkg}; const b = require(${pkg}); console.log(a, b);`,
-      resolveDir: ROOT
-    },
-    bundle: true,
-    write: false,
-    metafile: true,
-    platform: 'browser',
-    // Set explicitly: left to its default, esbuild falls back to `main` for a
-    // package that is also required, which webpack and Turbopack do not.
-    mainFields: ['module', 'main'],
-    packages: 'external',
-    logLevel: 'silent'
-  });
-  return Object.keys(metafile.inputs).filter((input) => input.startsWith('dist/'));
+  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-consumer-'));
+  try {
+    const scope = path.join(consumer, 'node_modules', '@sistent');
+    fs.mkdirSync(scope, { recursive: true });
+    fs.symlinkSync(ROOT, path.join(scope, 'sistent'), 'dir');
+    const { metafile } = await esbuild.build({
+      absWorkingDir: consumer,
+      stdin: {
+        contents: `import * as a from '@sistent/sistent'; const b = require('@sistent/sistent'); console.log(a, b);`,
+        resolveDir: consumer
+      },
+      bundle: true,
+      write: false,
+      metafile: true,
+      platform: 'browser',
+      preserveSymlinks: true,
+      // Set explicitly: left to its default, esbuild falls back to `main` for a
+      // package that is also required, which webpack and Turbopack do not.
+      mainFields: ['module', 'main'],
+      plugins: [
+        {
+          name: 'externalize-dependencies',
+          setup(build) {
+            build.onResolve({ filter: /^[^./]/ }, (args) =>
+              args.path === '@sistent/sistent' || path.isAbsolute(args.path)
+                ? undefined
+                : { path: args.path, external: true }
+            );
+          }
+        }
+      ],
+      logLevel: 'silent'
+    });
+    const prefix = 'node_modules/@sistent/sistent/';
+    return Object.keys(metafile.inputs)
+      .filter((input) => input.startsWith(`${prefix}dist/`))
+      .map((input) => input.slice(prefix.length));
+  } finally {
+    fs.rmSync(consumer, { recursive: true, force: true });
+  }
 };
 
 /** Error from Node natively importing `entry`; empty when it loads. */
