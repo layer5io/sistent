@@ -81,7 +81,8 @@ const bundledEntries = async (): Promise<string[]> => {
   try {
     const scope = path.join(consumer, 'node_modules', '@sistent');
     fs.mkdirSync(scope, { recursive: true });
-    fs.symlinkSync(ROOT, path.join(scope, 'sistent'), 'dir');
+    // A junction, unlike a directory symlink, needs no elevated rights on Windows.
+    fs.symlinkSync(ROOT, path.join(scope, 'sistent'), 'junction');
     const { metafile } = await esbuild.build({
       absWorkingDir: consumer,
       stdin: {
