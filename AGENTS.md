@@ -108,6 +108,10 @@ Do not add an `exports` map with `import` / `require` conditions: Meshery UI bot
 `require()`s sistent, so its client bundle then ships both builds, with two copies of every React
 context. [`src/__testing__/esmBundleLoads.test.ts`](src/__testing__/esmBundleLoads.test.ts) guards it.
 
+The ESM build is linked with strict interop: a default import of a CommonJS-only package is its
+whole exports object, even when it sets `__esModule`. Unwrap `.default` as
+`src/custom/ResponsiveDataTable.tsx` does; the build succeeds either way and only rendering fails.
+
 ## A type in the public API needs a real dependency, not a devDependency
 
 The runtime bundle and the declaration bundle disagree about externals. `tsup` inlines

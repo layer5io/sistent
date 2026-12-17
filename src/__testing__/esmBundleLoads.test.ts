@@ -120,6 +120,59 @@ const bundledEntries = async (): Promise<string[]> => {
   }
 };
 
+/**
+ * Renders the data table from the ESM bundle, linked by a bundler that gives an
+ * `.mjs` importer strict CommonJS interop. Linking cleanly is not enough: a
+ * default import that resolves to the wrong object fails only at render.
+ */
+const renderDataTable = async (): Promise<string> => {
+  const esbuild = await loadEsbuild();
+  const { outputFiles } = await esbuild.build({
+    absWorkingDir: ROOT,
+    stdin: {
+      contents: `
+        import createCache from '@emotion/cache';
+        import { CacheProvider } from '@emotion/react';
+        import { createElement as h } from 'react';
+        import { renderToString } from 'react-dom/server';
+        import { ResponsiveDataTable, SistentThemeProvider } from './dist/index.mjs';
+
+        const table = h(ResponsiveDataTable, {
+          data: [['alpha']],
+          columns: ['name'],
+          columnVisibility: { name: true },
+          tableCols: ['name'],
+          updateCols: () => {},
+          options: {}
+        });
+        process.stdout.write(
+          renderToString(
+            h(CacheProvider, { value: createCache({ key: 'k' }) }, h(SistentThemeProvider, null, table))
+          )
+        );`,
+      resolveDir: ROOT
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    mainFields: ['module', 'main'],
+    logLevel: 'silent'
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-render-'));
+  try {
+    const bundle = path.join(dir, 'render.js');
+    fs.writeFileSync(bundle, outputFiles[0].text);
+    return await new Promise((resolve, reject) => {
+      execFile(process.execPath, [bundle], (error, stdout, stderr) =>
+        error ? reject(new Error(stderr)) : resolve(stdout)
+      );
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 /** Error from Node natively importing `entry`; empty when it loads. */
 const nativeImportError = (entry: string): Promise<string> =>
   new Promise((resolve) => {
@@ -156,6 +209,14 @@ describe('ESM bundle', () => {
     'is the one copy a bundler takes, for both import and require',
     async () => {
       expect(await bundledEntries()).toEqual(['dist/index.mjs']);
+    },
+    120_000
+  );
+
+  (built ? it : it.skip)(
+    'renders the data table when bundled',
+    async () => {
+      expect(await renderDataTable()).toContain('alpha');
     },
     120_000
   );
