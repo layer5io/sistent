@@ -256,10 +256,10 @@ for you.
 
 ## No AI attribution
 
-Never add AI attribution anywhere - commits, pull request descriptions, issues, comments, or
-files: no `Co-Authored-By` or session trailers, no "Generated with" footers, no session links.
+Never add AI attribution to commits, pull request descriptions, issues, or comments: no `Co-Authored-By` or session trailers, no "Generated with" footers, no session links.
 This is enforced for Claude Code sessions, local and cloud, by `.claude/hooks/no-ai-attribution.sh`
-and the `attribution` keys in `.claude/settings.json`.
+and the `attribution` keys in `.claude/settings.json`. The hook checks only that text: files may
+mention or link to any vendor.
 
 ## Worktrees and landing a change
 
