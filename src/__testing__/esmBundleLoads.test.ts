@@ -75,7 +75,9 @@ const esmLinkErrors = async (entry: string): Promise<string[]> => {
  */
 const bundledEntries = async (): Promise<string[]> => {
   const esbuild = await loadEsbuild();
-  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-consumer-'));
+  // realpath: on macOS tmpdir() is behind a symlink, and esbuild then reports
+  // metafile inputs as `../../..` paths that never match the prefix below.
+  const consumer = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-consumer-')));
   try {
     const scope = path.join(consumer, 'node_modules', '@sistent');
     fs.mkdirSync(scope, { recursive: true });
