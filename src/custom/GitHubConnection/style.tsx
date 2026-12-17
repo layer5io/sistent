@@ -367,7 +367,10 @@ export const StatusIdentity = styled('span')(({ theme }) => ({
 export const FileTreeScroller = styled(Box)(() => ({
   overflowY: 'auto',
   overflowX: 'hidden',
-  minWidth: 0
+  minWidth: 0,
+  '& [role="treeitem"]:focus': {
+    outline: 'none'
+  }
 }));
 
 export const FileTreeList = styled('ul', {
@@ -413,6 +416,27 @@ export const FileTreeRow = styled(Box)(({ theme }) => ({
   },
   '& .disclosure.expanded': {
     transform: 'rotate(90deg)'
+  },
+  // Single-select tree: the treeitem <li> holds focus, so its row draws the ring.
+  '& > .chevron': {
+    transition: theme.transitions.create('transform', {
+      duration: theme.transitions.duration.shortest
+    })
+  },
+  '& > .chevron.expanded': {
+    transform: 'rotate(90deg)'
+  },
+  '&[data-selected="true"]': {
+    backgroundColor: alpha(
+      theme.palette.background.brand?.default ?? theme.palette.primary.main,
+      0.1
+    )
+  },
+  '[role="treeitem"]:focus-visible > &': {
+    // The brand teal is 2.6:1 on the light surface, under WCAG's 3:1 for a focus
+    // indicator; the default text color holds contrast on normal and selected rows.
+    outline: `2px solid ${theme.palette.text.default}`,
+    outlineOffset: -2
   }
 }));
 

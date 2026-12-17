@@ -172,11 +172,17 @@ The design file picker. `items` are `GitHubFileTreeNode`s:
 `selected` holds **file ids only**, and `onSelectionChange` receives the new list; a folder's
 checkbox selects or clears every visible file under it and shows a mixed state when only some are
 selected. `supportedExtensions` hides other files and the folders left empty (`null` shows every
-file, Cloud's "Show all file types"); `singleSelect` allows one file and no folder selection (the
-snapshot design picker). Paging works as on the picker: `hasMore`, `loading`, `onLoadMore`; a
+file, Cloud's "Show all file types"). Paging works as on the picker: `hasMore`, `loading`, `onLoadMore`; a
 tree that does not fill `maxHeight`, such as a page the filter emptied, asks for the next page
 without a scroll, once each time the item count changes.
 `emptyMessage`, `defaultExpanded`, `maxHeight`, and `aria-label` tune the rest.
+
+`singleSelect` (the snapshot design picker) allows one file and no folder selection, and renders
+an ARIA tree instead of a checkbox list: `role="tree"` with `treeitem` rows, `aria-expanded` on
+folders, `aria-selected` on files, and no checkboxes. One row is in the tab order (roving
+tabindex); arrow keys, Home and End move, Left and Right collapse, expand, or step between a
+folder and its children, and Enter or Space selects a file or toggles a folder. Choosing the
+selected file again clears it. Multi-select keeps its checkboxes.
 
 ### `GitHubRepositorySection`
 
