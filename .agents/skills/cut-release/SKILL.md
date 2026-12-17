@@ -17,7 +17,7 @@ Publishes a new version of the `@sistent/sistent` npm package. Releasing is **au
 1. **A PR merges to `master`** → `release-drafter.yml` runs and updates the **draft GitHub Release**: it folds that PR into the changelog and computes the next version from the PR's labels (`major` / `minor` / `patch`, defaulting to `patch` when unlabelled).
 2. **You publish the draft Release.** The tag (e.g. `v0.21.31`) becomes the version source of truth.
 3. Publishing emits `release: published` → **`release.yml`**: sets `package.json#version` from the tag, `npm ci` → `npm run build` → `npm publish --provenance --access public`, then opens the `release/version-bump/vX.Y.Z` PR and **auto-merges it** so `master`'s `package.json`/`package-lock.json` track the published version without sitting idle.
-4. `notify-dependents.yml` fires on the publish workflow's success and bumps downstream consumers (e.g. meshery, meshery-cloud) to the new version. Each bump job first waits up to 20 minutes for npm to serve that version, so a run that sits at that step is waiting on the registry, not stuck.
+4. `notify-dependents.yml` fires on the publish workflow's success and bumps downstream consumers (e.g. meshery, meshery-cloud) to the new version.
 
 ## Procedure
 
