@@ -1,9 +1,10 @@
-import { DEFAULT_HEIGHT, DEFAULT_WIDTH } from '../../constants/constants';
+import { DEFAULT_FILL_NONE, DEFAULT_HEIGHT, DEFAULT_WIDTH } from '../../constants/constants';
 import { IconProps } from '../types';
 
 export const WarningIcon = ({
   width = DEFAULT_WIDTH,
   height = DEFAULT_HEIGHT,
+  fill = DEFAULT_FILL_NONE,
   ...props
 }: IconProps): JSX.Element => {
   return (
@@ -13,6 +14,7 @@ export const WarningIcon = ({
       data-testid="WarningIcon"
       width={width}
       height={height}
+      fill={fill}
       xmlns="http://www.w3.org/2000/svg"
       {...props}
     >
