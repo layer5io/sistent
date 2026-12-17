@@ -66,6 +66,32 @@ const esmLinkErrors = async (entry: string): Promise<string[]> => {
   }
 };
 
+/**
+ * The files of this package a consumer's bundler pulls in when its code both
+ * `import`s and `require`s it, as Meshery UI does.
+ */
+const bundledEntries = async (): Promise<string[]> => {
+  const esbuild = await loadEsbuild();
+  const pkg = JSON.stringify(ROOT);
+  const { metafile } = await esbuild.build({
+    absWorkingDir: ROOT,
+    stdin: {
+      contents: `import * as a from ${pkg}; const b = require(${pkg}); console.log(a, b);`,
+      resolveDir: ROOT
+    },
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'browser',
+    // Set explicitly: left to its default, esbuild falls back to `main` for a
+    // package that is also required, which webpack and Turbopack do not.
+    mainFields: ['module', 'main'],
+    packages: 'external',
+    logLevel: 'silent'
+  });
+  return Object.keys(metafile.inputs).filter((input) => input.startsWith('dist/'));
+};
+
 /** Error from Node natively importing `entry`; empty when it loads. */
 const nativeImportError = (entry: string): Promise<string> =>
   new Promise((resolve) => {
@@ -91,6 +117,17 @@ describe('ESM bundle', () => {
     'links every import against its dependency ESM entry',
     async () => {
       expect(await esmLinkErrors(ESM)).toEqual([]);
+    },
+    120_000
+  );
+
+  // `module` selects the ESM build for bundlers. An `exports` map with separate
+  // `import` and `require` conditions would ship both builds instead, with two
+  // copies of every React context.
+  (built ? it : it.skip)(
+    'is the one copy a bundler takes, for both import and require',
+    async () => {
+      expect(await bundledEntries()).toEqual(['dist/index.mjs']);
     },
     120_000
   );

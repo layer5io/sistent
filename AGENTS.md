@@ -101,6 +101,13 @@ Keep that peer list in step with the enforced set in the test above. Use the
 Known live instance: [#1735](https://github.com/layer5io/sistent/issues/1735) (`date-fns` in
 `src/custom/UniversalFilter.tsx`).
 
+## Bundlers get the ESM build through `module`, and there is no `exports` map
+
+`main` is the CJS build (Node, Jest); `module` is `dist/index.mjs` (webpack, Rspack, Turbopack, Vite).
+Do not add an `exports` map with `import` / `require` conditions: Meshery UI both imports and
+`require()`s sistent, so its client bundle then ships both builds, with two copies of every React
+context. [`src/__testing__/esmBundleLoads.test.ts`](src/__testing__/esmBundleLoads.test.ts) guards it.
+
 ## A type in the public API needs a real dependency, not a devDependency
 
 The runtime bundle and the declaration bundle disagree about externals. `tsup` inlines
