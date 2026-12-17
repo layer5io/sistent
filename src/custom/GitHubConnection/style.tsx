@@ -433,7 +433,9 @@ export const FileTreeRow = styled(Box)(({ theme }) => ({
     )
   },
   '[role="treeitem"]:focus-visible > &': {
-    outline: `2px solid ${theme.palette.background.brand?.default ?? theme.palette.primary.main}`,
+    // The brand teal is 2.6:1 on the light surface, under WCAG's 3:1 for a focus
+    // indicator; the default text color holds contrast on normal and selected rows.
+    outline: `2px solid ${theme.palette.text.default}`,
     outlineOffset: -2
   }
 }));
