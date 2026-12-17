@@ -95,14 +95,15 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       # npm can take minutes to serve a new version after the publish run succeeds, and its CDN
       # caches package metadata for up to 5 minutes. Each job waits on its own runner, asking for
-      # the same metadata document that the install below reads. The other jobs reuse this step.
+      # the same metadata document that the install below reads. The registry lists versions without
+      # build metadata, so that suffix is left out of the lookup. The other jobs reuse this step.
       - &wait_for_npm
         name: Wait for npm to serve the release
         run: |
           set -eo pipefail
           accept='application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*'
           until curl -sSf --compressed --max-time 30 -H "Accept: $accept" https://registry.npmjs.org/@sistent%2Fsistent |
-            jq -e --arg version "$RELEASE_VERSION" '.versions | has($version)' >/dev/null; do
+            jq -e --arg version "${RELEASE_VERSION%%+*}" '.versions | has($version)' >/dev/null; do
             if (( SECONDS >= 1200 )); then
               echo "::error::npm still does not serve @sistent/sistent@$RELEASE_VERSION after 20 minutes." >&2
               exit 1
