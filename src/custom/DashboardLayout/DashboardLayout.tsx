@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Fab } from '../../base';
 import { AddIcon } from '../../icons/Add';
-import { useTheme, useMediaQuery } from '../../theme';
+import { useMediaQuery, useTheme } from '../../theme';
 import { BottomSheet } from '../BottomSheet';
 
 export interface DashboardLayoutProps {
@@ -20,7 +20,10 @@ export interface DashboardLayoutProps {
   sidebarTitle?: string;
 
   /** Optional custom width for the sidebar. Defaults to responsive width. */
-  sidebarWidth?: string | number | Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string | number>>;
+  sidebarWidth?:
+    | string
+    | number
+    | Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string | number>>;
 
   /** Optional sticky top offset for the sidebar (useful if page has a top navbar) */
   sidebarTopOffset?: string | number;
@@ -73,9 +76,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'row', gap: '1rem', width: '100%' }}>
-      <Box sx={{ flex: 1, padding: 0, minWidth: 0 }}>
-        {children}
-      </Box>
+      <Box sx={{ flex: 1, padding: 0, minWidth: 0 }}>{children}</Box>
 
       {isSidebarOpen && isMobile && (
         <>
@@ -101,7 +102,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 position: 'fixed',
                 bottom: 24,
                 right: 24,
-                zIndex: fabTheme.zIndex.drawer,
+                zIndex: fabTheme.zIndex.drawer
               })}
             >
               <AddIcon fill={theme.palette.primary.contrastText} />
@@ -119,7 +120,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             top: sidebarTopOffset,
             alignSelf: 'flex-start',
             height: sidebarHeight,
-            maxHeight: sidebarHeight,
+            maxHeight: sidebarHeight
           }}
         >
           {sidebarContent}

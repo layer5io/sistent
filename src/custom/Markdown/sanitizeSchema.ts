@@ -44,7 +44,8 @@ export const markdownSanitizeSchema: SanitizeSchema = {
   attributes: {
     ...defaultAttributes,
     a: (defaultAttributes.a ?? []).filter(
-      (attribute) => !DROPPED_LINK_ATTRIBUTES.has(typeof attribute === 'string' ? attribute : attribute[0])
+      (attribute) =>
+        !DROPPED_LINK_ATTRIBUTES.has(typeof attribute === 'string' ? attribute : attribute[0])
     ),
     // width/height come from the global list (shared with table cells), so they cannot be removed
     // for img here; RenderMarkdown's img component passes only src, alt and title through.

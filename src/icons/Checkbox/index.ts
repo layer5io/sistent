@@ -1,2 +1,2 @@
-export * from './CheckboxIcon';
 export * from './CheckboxCheckedIcon';
+export * from './CheckboxIcon';

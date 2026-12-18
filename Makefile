@@ -18,10 +18,14 @@ build-watch:
 format-check:
 	npm run format:check
 
-## Fix formatting and run Eslint on your local machine
+## Check formatting and run Eslint without changing any file
 lint:
-	npm run format:write
+	npm run format:check
 	npm run lint
+
+## Rewrite files in place to match Prettier formatting (writes files)
+format-fix:
+	npm run format:write
 
 ## Run tests
 tests:

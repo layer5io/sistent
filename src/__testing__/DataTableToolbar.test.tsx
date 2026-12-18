@@ -117,39 +117,34 @@ describe('DataTableToolbar', () => {
   });
 
   it('renders searchHelperText when provided', () => {
-    renderWithTheme(
-      <DataTableToolbar searchHelperText="Search by name, kind, category" />
-    );
+    renderWithTheme(<DataTableToolbar searchHelperText="Search by name, kind, category" />);
     expect(screen.getByText('Search by name, kind, category')).toBeTruthy();
   });
 
   it('renders tabs content when provided', () => {
-    renderWithTheme(
-      <DataTableToolbar tabs={<div>Tab Content</div>} />
-    );
+    renderWithTheme(<DataTableToolbar tabs={<div>Tab Content</div>} />);
     expect(screen.getByText('Tab Content')).toBeTruthy();
   });
 
   it('renders both searchHelperText and tabs together', () => {
-    renderWithTheme(
-      <DataTableToolbar
-        searchHelperText="Search items"
-        tabs={<div>My Tabs</div>}
-      />
-    );
+    renderWithTheme(<DataTableToolbar searchHelperText="Search items" tabs={<div>My Tabs</div>} />);
     expect(screen.getByText('Search items')).toBeTruthy();
     expect(screen.getByText('My Tabs')).toBeTruthy();
   });
 
   describe('layout positioning', () => {
     it('pushes right section to the right when only right content is present', () => {
-      renderWithTheme(<DataTableToolbar search={<span data-testid="right-content">Search</span>} />);
+      renderWithTheme(
+        <DataTableToolbar search={<span data-testid="right-content">Search</span>} />
+      );
       const rightSection = screen.getByTestId('data-table-toolbar-right-section');
       expect(window.getComputedStyle(rightSection).marginLeft).toBe('auto');
     });
 
     it('keeps left content on the left when only left content is present', () => {
-      renderWithTheme(<DataTableToolbar primaryActions={<button data-testid="left-content">Add</button>} />);
+      renderWithTheme(
+        <DataTableToolbar primaryActions={<button data-testid="left-content">Add</button>} />
+      );
       const leftSection = screen.getByTestId('data-table-toolbar-left-section');
       expect(window.getComputedStyle(leftSection).marginLeft).not.toBe('auto');
     });

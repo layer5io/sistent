@@ -2,11 +2,11 @@ import React from 'react';
 import { Box, Card, Checkbox, ClickAwayListener, FormControlLabel, Typography } from '../../base';
 import { ColumnIcon } from '../../icons/Column';
 import { styled, useTheme } from '../../theme';
+import { useWindowDimensions } from '../Helpers/Dimension';
 import type { ColView } from '../Helpers/ResponsiveColumns/responsive-coulmns.tsx';
 import { updateVisibleColumns } from '../Helpers/ResponsiveColumns/responsive-coulmns.tsx';
 import { PopperListener } from '../PopperListener';
 import { TooltipIcon } from '../TooltipIconButton';
-import { useWindowDimensions } from '../Helpers/Dimension';
 import type { DataTableToolbarProps } from './DataTableToolbar.types';
 
 const ToolbarRoot = styled(Box)(({ theme }) => ({
@@ -84,8 +84,7 @@ export function DataTableToolbar({
 }: DataTableToolbarProps): JSX.Element {
   const theme = useTheme();
   const { width: viewportWidth } = useWindowDimensions();
-  const isNarrowViewport =
-    viewportWidth > 0 && viewportWidth < theme.breakpoints.values.sm;
+  const isNarrowViewport = viewportWidth > 0 && viewportWidth < theme.breakpoints.values.sm;
   const effectiveCompactTrailing = compactTrailing ?? isNarrowViewport;
 
   // Compute auto-hide visibility from columns config + viewport width
@@ -197,20 +196,18 @@ export function DataTableToolbar({
   );
 
   const hasTrailingControls =
-    !effectiveCompactTrailing &&
-    (Boolean(filter) || Boolean(columnControl) || Boolean(viewSwitch));
+    !effectiveCompactTrailing && (Boolean(filter) || Boolean(columnControl) || Boolean(viewSwitch));
 
   const hasLeftContent = Boolean(primaryActions);
   const hasRightContent =
-    Boolean(bulkOperations) ||
-    Boolean(secondaryActions) ||
-    Boolean(search) ||
-    hasTrailingControls;
+    Boolean(bulkOperations) || Boolean(secondaryActions) || Boolean(search) || hasTrailingControls;
 
   return (
     <>
       <ToolbarRoot data-testid="data-table-toolbar" sx={sx}>
-        {hasLeftContent && <Section data-testid="data-table-toolbar-left-section">{primaryActions}</Section>}
+        {hasLeftContent && (
+          <Section data-testid="data-table-toolbar-left-section">{primaryActions}</Section>
+        )}
         {hasRightContent && (
           <RightSection data-testid="data-table-toolbar-right-section">
             {bulkOperations}
