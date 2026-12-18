@@ -120,6 +120,48 @@ const bundledEntries = async (): Promise<string[]> => {
   }
 };
 
+/** Runs a self-contained CommonJS bundle and returns what it prints. */
+const runBundle = async (code: string): Promise<string> => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-render-'));
+  try {
+    const bundle = path.join(dir, 'render.js');
+    fs.writeFileSync(bundle, code);
+    return await new Promise((resolve, reject) => {
+      execFile(process.execPath, [bundle], (error, stdout, stderr) =>
+        error ? reject(new Error(stderr)) : resolve(stdout)
+      );
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/**
+ * A server render, bundled for Node from a consumer's point of view: the data
+ * table inside the theme, with `props` as the table's columns.
+ */
+const tableProgram = (imports: string, columns: string): string => `
+  import createCache from '@emotion/cache';
+  import { CacheProvider } from '@emotion/react';
+  import { createElement as h } from 'react';
+  import { renderToString } from 'react-dom/server';
+  ${imports}
+
+  const columns = ${columns};
+  const table = h(ResponsiveDataTable, {
+    data: [['alpha']],
+    columns,
+    columnVisibility: { name: true },
+    tableCols: columns,
+    updateCols: () => {},
+    options: {}
+  });
+  process.stdout.write(
+    renderToString(
+      h(CacheProvider, { value: createCache({ key: 'k' }) }, h(SistentThemeProvider, null, table))
+    )
+  );`;
+
 /**
  * Renders the data table from the ESM bundle, linked by a bundler that gives an
  * `.mjs` importer strict CommonJS interop. Linking cleanly is not enough: a
@@ -130,26 +172,10 @@ const renderDataTable = async (): Promise<string> => {
   const { outputFiles } = await esbuild.build({
     absWorkingDir: ROOT,
     stdin: {
-      contents: `
-        import createCache from '@emotion/cache';
-        import { CacheProvider } from '@emotion/react';
-        import { createElement as h } from 'react';
-        import { renderToString } from 'react-dom/server';
-        import { ResponsiveDataTable, SistentThemeProvider } from './dist/index.mjs';
-
-        const table = h(ResponsiveDataTable, {
-          data: [['alpha']],
-          columns: ['name'],
-          columnVisibility: { name: true },
-          tableCols: ['name'],
-          updateCols: () => {},
-          options: {}
-        });
-        process.stdout.write(
-          renderToString(
-            h(CacheProvider, { value: createCache({ key: 'k' }) }, h(SistentThemeProvider, null, table))
-          )
-        );`,
+      contents: tableProgram(
+        `import { ResponsiveDataTable, SistentThemeProvider } from './dist/index.mjs';`,
+        `[{ name: 'name', options: {} }]`
+      ),
       resolveDir: ROOT
     },
     bundle: true,
@@ -159,17 +185,43 @@ const renderDataTable = async (): Promise<string> => {
     mainFields: ['module', 'main'],
     logLevel: 'silent'
   });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-render-'));
+  return runBundle(outputFiles[0].text);
+};
+
+/**
+ * Renders a header cell the way Meshery UI does: Sistent's `TableCell`, returned
+ * from a column's `customHeadRender`, inside the data table. The package is
+ * imported by name so its `package.json` fields pick the build, as they would
+ * for a consumer's bundler.
+ */
+const renderCustomHeader = async (): Promise<string> => {
+  const esbuild = await loadEsbuild();
+  const consumer = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-consumer-')));
   try {
-    const bundle = path.join(dir, 'render.js');
-    fs.writeFileSync(bundle, outputFiles[0].text);
-    return await new Promise((resolve, reject) => {
-      execFile(process.execPath, [bundle], (error, stdout, stderr) =>
-        error ? reject(new Error(stderr)) : resolve(stdout)
-      );
+    const scope = path.join(consumer, 'node_modules', '@sistent');
+    fs.mkdirSync(scope, { recursive: true });
+    fs.symlinkSync(ROOT, path.join(scope, 'sistent'), 'junction');
+    const { outputFiles } = await esbuild.build({
+      absWorkingDir: consumer,
+      stdin: {
+        contents: tableProgram(
+          `import { ResponsiveDataTable, SistentThemeProvider, TableCell } from '@sistent/sistent';`,
+          `[{ name: 'name', options: { customHeadRender: () => h(TableCell, { key: 'name' }, 'Name') } }]`
+        ),
+        resolveDir: consumer
+      },
+      // Symlinks are followed, so the package and this program share one React.
+      nodePaths: [path.join(ROOT, 'node_modules')],
+      bundle: true,
+      write: false,
+      platform: 'node',
+      format: 'cjs',
+      mainFields: ['module', 'main'],
+      logLevel: 'silent'
     });
+    return await runBundle(outputFiles[0].text);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(consumer, { recursive: true, force: true });
   }
 };
 
@@ -202,13 +254,13 @@ describe('ESM bundle', () => {
     120_000
   );
 
-  // `module` selects the ESM build for bundlers. An `exports` map with separate
-  // `import` and `require` conditions would ship both builds instead, with two
-  // copies of every React context.
+  // `module` names the CommonJS build. An `exports` map with separate `import`
+  // and `require` conditions would ship both builds instead, with two copies of
+  // every React context.
   (built ? it : it.skip)(
     'is the one copy a bundler takes, for both import and require',
     async () => {
-      expect(await bundledEntries()).toEqual(['dist/index.mjs']);
+      expect(await bundledEntries()).toEqual(['dist/index.js']);
     },
     120_000
   );
@@ -217,6 +269,17 @@ describe('ESM bundle', () => {
     'renders the data table when bundled',
     async () => {
       expect(await renderDataTable()).toContain('alpha');
+    },
+    120_000
+  );
+
+  // The data table is CommonJS and loads Material UI's CommonJS copy. A header
+  // cell from any other copy does not know it is in a header and renders as a
+  // plain `<td>`, which 0.25.1 did when bundlers took the ESM build.
+  (built ? it : it.skip)(
+    'keeps a custom header cell a column header inside the data table',
+    async () => {
+      expect(await renderCustomHeader()).toMatch(/<th\b[^>]*scope="col"[^>]*>Name</);
     },
     120_000
   );
