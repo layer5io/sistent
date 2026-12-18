@@ -127,9 +127,9 @@ export const useResourceCleanData = () => {
         return container?.image;
       }),
       numberStates: numberStates,
-      nodeSelector:
-        joinwithEqual(parsedSpec?.nodeSelector) ||
-        joinwithEqual(parsedSpec?.template?.spec?.nodeSelector),
+      nodeSelector: joinwithEqual(
+        parsedSpec?.nodeSelector ?? parsedSpec?.template?.spec?.nodeSelector
+      ),
       loadBalancer: parsedStatus?.loadBalancer?.ingress?.map((ingress: { ip?: string }) => {
         return ingress?.ip;
       }),
