@@ -38,7 +38,11 @@ export const getFilterByValue = (
 export const getFilters = (filterString: string, filterSchema: FilterSchema): Filters => {
   const filters: Filters = {};
 
-  const filterValuePairs = filterString.split(Delimiter.FILTER);
+  // Skip empty parts: the input ends in the delimiter after a selected value,
+  // and a part with no filter name would add a "" key with an undefined value.
+  const filterValuePairs = filterString
+    .split(Delimiter.FILTER)
+    .filter((filterValuePair) => filterValuePair !== '');
 
   filterValuePairs.forEach((filterValuePair) => {
     const [filter, value] = filterValuePair.split(Delimiter.FILTER_VALUE);
