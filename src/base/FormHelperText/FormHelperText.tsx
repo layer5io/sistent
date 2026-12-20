@@ -17,9 +17,9 @@ type FormHelperTextComponent = OverridableComponent<FormHelperTextTypeMap> & {
 export const FormHelperText: FormHelperTextComponent = React.forwardRef<
   HTMLParagraphElement,
   SistentFormHelperTextProps
->(({ children, ...props }, ref) => {
+>(({ children, ...props }, ref: React.Ref<HTMLElement>) => {
   return (
-    <MuiFormHelperText {...props} ref={ref}>
+    <MuiFormHelperText {...props} ref={ref as React.Ref<HTMLParagraphElement>}>
       {children}
     </MuiFormHelperText>
   );
