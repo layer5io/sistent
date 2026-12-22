@@ -26,20 +26,22 @@ export interface WidgetPickerProps {
    * layout context's `closeSidebar` handler.
    *
    * Passing `onClose` does not by itself decide whether the close button
-   * renders (see `showCloseButton`). Inside a DashboardLayout BottomSheet
+   * renders (see `showCloseButton`). Inside a titled DashboardLayout BottomSheet
    * (below the `md` breakpoint) the button is hidden, because the sheet
-   * already has its own close control, unless `showCloseButton` is `true`.
+   * already has its own close control, unless `showCloseButton` is `true`;
+   * an untitled sheet has no close control of its own, so the picker keeps
+   * its button there.
    */
   onClose?: () => void;
 
   /**
    * Explicit override for close-button visibility.
-   * - `true`  → always render the close button.
+   * - `true`  → render the close button when a close handler (`onClose` or
+   *   the layout's `closeSidebar`) is available.
    * - `false` → never render it.
    * - `undefined` (default) → auto-detect: hidden when embedded in a
-   *   DashboardLayout BottomSheet (to avoid a duplicate 'X'); shown in the
-   *   desktop sticky sidebar or standalone, but only when a close handler
-   *   (`onClose` or the layout's `closeSidebar`) is available.
+   *   DashboardLayout BottomSheet that shows its own close control (a sheet
+   *   with a title); otherwise shown when a close handler is available.
    */
   showCloseButton?: boolean;
 
