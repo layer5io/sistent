@@ -5,6 +5,7 @@ import {
   DashboardLayoutContext,
   useDashboardLayoutContext
 } from '../custom/DashboardLayout/DashboardLayoutContext';
+import { WidgetPicker } from '../custom/WidgetPicker/WidgetPicker';
 import { SistentThemeProvider } from '../theme';
 
 // ---------------------------------------------------------------------------
@@ -474,5 +475,62 @@ describe('DashboardLayoutContext – standalone usage', () => {
         'calc(100dvh - var(--navbar-height))'
       );
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Close control and focus hand-off (review follow-ups on #1945)
+// ---------------------------------------------------------------------------
+
+describe('DashboardLayout – close control and focus hand-off', () => {
+  const picker = (
+    <WidgetPicker widgetsToAdd={[{ key: 'chart', title: 'Chart' }]} onAddWidget={() => {}} />
+  );
+
+  afterEach(() => {
+    mockIsMobile = false;
+  });
+
+  it('keeps the picker close button in a mobile sheet without a title', () => {
+    mockIsMobile = true;
+    renderLayout({ isSidebarOpen: true, sidebarTitle: '', sidebarContent: picker });
+    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
+  });
+
+  it('hides the picker close button in a titled mobile sheet', () => {
+    mockIsMobile = true;
+    renderLayout({ isSidebarOpen: true, sidebarContent: picker });
+    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
+  });
+
+  it('moves focus to the FAB on close and back into the sidebar on reopen', () => {
+    renderLayout({ isSidebarOpen: true, sidebarContent: picker });
+
+    const close = screen.getByLabelText('Close widget picker');
+    close.focus();
+    fireEvent.click(close);
+
+    const fab = screen.getByLabelText('Open Widget Picker');
+    expect(document.activeElement).toBe(fab);
+
+    fireEvent.click(fab);
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Widget Picker' }));
+  });
+
+  it('does not take focus from an element the user is still on', () => {
+    const tree = (visible: boolean) => (
+      <SistentThemeProvider initialMode="light">
+        <button>Elsewhere</button>
+        <DashboardLayout isSidebarOpen sidebarVisible={visible} sidebarContent={picker}>
+          <div>Dashboard</div>
+        </DashboardLayout>
+      </SistentThemeProvider>
+    );
+    const { rerender } = render(tree(true));
+    const elsewhere = screen.getByText('Elsewhere');
+    elsewhere.focus();
+
+    rerender(tree(false));
+    expect(document.activeElement).toBe(elsewhere);
   });
 });

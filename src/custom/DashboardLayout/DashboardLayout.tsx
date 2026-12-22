@@ -150,17 +150,42 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         : '100dvh';
 
   // Memoized so consumers of the context don't re-render on every layout render.
+  // BottomSheet only renders its header (and close button) when it has a title.
+  const sheetHasCloseControl = Boolean(sidebarTitle);
   const sheetContextValue = useMemo(
-    () => ({ isMobile, isSheet: true, isSidebarVisible, closeSidebar, openSidebar }),
-    [isMobile, isSidebarVisible, closeSidebar, openSidebar]
+    () => ({
+      isMobile,
+      isSheet: true,
+      sheetHasCloseControl,
+      isSidebarVisible,
+      closeSidebar,
+      openSidebar
+    }),
+    [isMobile, sheetHasCloseControl, isSidebarVisible, closeSidebar, openSidebar]
   );
   const desktopContextValue = useMemo(
     () => ({ isMobile, isSheet: false, isSidebarVisible, closeSidebar, openSidebar }),
     [isMobile, isSidebarVisible, closeSidebar, openSidebar]
   );
 
+  // On desktop the sidebar and the FAB replace each other, so the control a
+  // keyboard user just activated disappears. Hand focus to its replacement, but
+  // only when focus was actually lost (fell back to <body>).
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const prevDesktopVisible = useRef(isSidebarVisible);
+  useEffect(() => {
+    const changed = prevDesktopVisible.current !== isSidebarVisible;
+    prevDesktopVisible.current = isSidebarVisible;
+    if (!changed || isMobile || !isSidebarOpen) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    (isSidebarVisible ? sidebarRef.current : fabRef.current)?.focus();
+  }, [isSidebarVisible, isMobile, isSidebarOpen]);
+
   const reopenFab = showReopenFab && (
     <Fab
+      ref={fabRef}
       color="primary"
       aria-label={`Open ${sidebarTitle}`}
       onClick={openSidebar}
@@ -208,7 +233,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {isSidebarVisible ? (
             <DashboardLayoutContext.Provider value={desktopContextValue}>
               <Box
+                ref={sidebarRef}
+                role="region"
+                aria-label={sidebarTitle || undefined}
+                tabIndex={-1}
                 sx={{
+                  outline: 'none',
                   width: sidebarWidth,
                   flexShrink: 0,
                   position: 'sticky',

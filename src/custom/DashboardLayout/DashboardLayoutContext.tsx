@@ -5,6 +5,12 @@ export interface DashboardLayoutContextValue {
   isMobile: boolean;
   /** Whether the sidebarContent is currently rendered inside the mobile BottomSheet. */
   isSheet: boolean;
+  /**
+   * Whether the BottomSheet renders its own close control. It does only when it
+   * has a title, so a title-less sheet relies on the content's close button.
+   * Treated as `true` when omitted.
+   */
+  sheetHasCloseControl?: boolean;
   /** Whether the sidebar panel is currently visible/expanded (not minimized). */
   isSidebarVisible: boolean;
   /** Minimize the sidebar panel (shows the reopen FAB without ending edit mode). */

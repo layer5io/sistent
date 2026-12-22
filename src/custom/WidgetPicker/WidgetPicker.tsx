@@ -74,13 +74,16 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
   const theme = useTheme();
   const layoutContext = useDashboardLayoutContext();
 
-  // An explicit `showCloseButton` always wins. Otherwise hide the button inside
-  // the mobile BottomSheet (it has its own close control) and show it only when
-  // there is a handler to call.
+  // The button only renders when something can handle the click. An explicit
+  // `showCloseButton` wins otherwise; by default it is hidden inside a mobile
+  // BottomSheet that already shows its own close control.
+  const hasCloseHandler = Boolean(onClose ?? layoutContext?.closeSidebar);
+  const sheetShowsOwnClose =
+    Boolean(layoutContext?.isSheet) && layoutContext?.sheetHasCloseControl !== false;
   const shouldShowClose =
     showCloseButton !== undefined
-      ? showCloseButton
-      : !layoutContext?.isSheet && Boolean(onClose ?? layoutContext?.closeSidebar);
+      ? showCloseButton && hasCloseHandler
+      : !sheetShowsOwnClose && hasCloseHandler;
 
   const handleClose = () => {
     if (onClose) {

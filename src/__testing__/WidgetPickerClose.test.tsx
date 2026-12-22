@@ -71,6 +71,11 @@ describe('WidgetPicker – close button auto-detection', () => {
     expect(screen.queryByLabelText('Close widget picker')).toBeNull();
   });
 
+  it('keeps the close button in a sheet that has no close control of its own', () => {
+    renderPicker({ onClose: noop }, makeContext({ isSheet: true, sheetHasCloseControl: false }));
+    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
+  });
+
   it('renders close button when embedded in desktop sidebar (isSheet=false) with onClose', () => {
     renderPicker({ onClose: noop }, makeContext({ isSheet: false }));
     expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
@@ -91,6 +96,11 @@ describe('WidgetPicker – showCloseButton explicit override', () => {
   it('showCloseButton=true forces close button even inside BottomSheet', () => {
     renderPicker({ showCloseButton: true }, makeContext({ isSheet: true }));
     expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
+  });
+
+  it('showCloseButton=true renders nothing when there is no handler to call', () => {
+    renderPicker({ showCloseButton: true });
+    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
   });
 
   it('showCloseButton=false hides close button even when onClose is provided', () => {
