@@ -60,6 +60,12 @@ To run tests:
 make tests
 ```
 
+### Which build your project gets
+
+The package ships a CommonJS build and an ES module build of the same code. Bundlers, Node.js and
+Jest all use the CommonJS build, so the data table and the components around it share one copy of
+Material UI. You do not need to configure anything.
+
 ### Continuous Integration
 
 #### Automated Integration Testing with Meshery UI

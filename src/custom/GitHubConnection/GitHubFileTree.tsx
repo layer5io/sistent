@@ -3,6 +3,7 @@ import { Checkbox, CircularProgress, IconButton, Tooltip, Typography } from '../
 import {
   ArticleIcon,
   CheckCircleOutlineIcon,
+  CheckIcon,
   ChevronRightIcon,
   ErrorOutlineIcon,
   FolderRoundedIcon
@@ -97,12 +98,38 @@ const STATUS_TEXT: Record<NonNullable<GitHubFileTreeNode['status']>, string> = {
   error: 'Import failed'
 };
 
+interface FlatItem {
+  node: GitHubFileTreeNode;
+  parentId: string | null;
+}
+
+/** The nodes a tree shows, in reading order, descending only into expanded folders. */
+const flattenVisible = (
+  nodes: readonly GitHubFileTreeNode[],
+  expanded: ReadonlySet<string>,
+  parentId: string | null = null
+): FlatItem[] =>
+  nodes.flatMap((node) => [
+    { node, parentId },
+    ...(node.type === 'dir' && expanded.has(node.id)
+      ? flattenVisible(node.children ?? [], expanded, node.id)
+      : [])
+  ]);
+
 /**
  * The design file picker of the "Import Designs" and snapshot steps, extracted
  * from Meshery Cloud's `components/general/file-explorer.tsx` (`FileExplorer`):
  * a folder tree with a checkbox per file, a directory checkbox that selects
  * every file under it, an imported / failed mark per file, an extension
  * filter, and paging as the tree is scrolled.
+ *
+ * With `singleSelect` it is instead an ARIA tree (`role="tree"`): directories
+ * are `treeitem`s carrying `aria-expanded`, files are `treeitem`s carrying
+ * `aria-selected`, and no checkbox is drawn, because a checkbox announces an
+ * independent choice and the picker holds one. One item is in the tab order
+ * (roving tabindex); Up/Down, Home/End, Left/Right move and expand, and
+ * Enter/Space select a file or toggle a directory. Choosing the selected file
+ * again clears it.
  *
  * Purely presentational: the host scans the repository, pages the results in,
  * and owns the selection. The selection holds file ids only; a directory's
@@ -162,6 +189,63 @@ export function GitHubFileTree({
     onSelectionChange([...selected, ...fileIds.filter((each) => !selectedSet.has(each))]);
   };
 
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const itemRefs = React.useRef(new Map<string, HTMLLIElement>());
+  const flat = React.useMemo(() => flattenVisible(visible, expanded), [visible, expanded]);
+  // The one tab stop: the focused item, else the selected file, else the first item.
+  const tabStopId = React.useMemo(() => {
+    const present = (id: string | null) => id !== null && flat.some((item) => item.node.id === id);
+    if (present(activeId)) return activeId;
+    const chosen = selected.find((id) => present(id));
+    return chosen ?? flat[0]?.node.id ?? null;
+  }, [activeId, flat, selected]);
+
+  const focusItem = (id: string) => {
+    setActiveId(id);
+    itemRefs.current.get(id)?.focus();
+  };
+
+  const onTreeKeyDown = (event: React.KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const index = flat.findIndex((item) => item.node.id === tabStopId);
+    if (index < 0) return;
+    const { node, parentId } = flat[index];
+    const isOpen = node.type === 'dir' && expanded.has(node.id);
+    let handled = true;
+    switch (event.key) {
+      case 'ArrowDown':
+        if (index < flat.length - 1) focusItem(flat[index + 1].node.id);
+        break;
+      case 'ArrowUp':
+        if (index > 0) focusItem(flat[index - 1].node.id);
+        break;
+      case 'Home':
+        focusItem(flat[0].node.id);
+        break;
+      case 'End':
+        focusItem(flat[flat.length - 1].node.id);
+        break;
+      case 'ArrowRight':
+        if (node.type === 'dir') {
+          if (!isOpen) toggleExpanded(node.id);
+          else if (flat[index + 1]?.parentId === node.id) focusItem(flat[index + 1].node.id);
+        }
+        break;
+      case 'ArrowLeft':
+        if (isOpen) toggleExpanded(node.id);
+        else if (parentId !== null) focusItem(parentId);
+        break;
+      case 'Enter':
+      case ' ':
+        if (node.type === 'file') toggleFile(node.id);
+        else toggleExpanded(node.id);
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) event.preventDefault();
+  };
+
   const paging = useLoadMore({ hasMore, loading, onLoadMore, contentKey: items.length });
 
   const renderStatus = (node: GitHubFileTreeNode) => {
@@ -175,6 +259,80 @@ export function GitHubFileTree({
           <VisuallyHidden>{`, ${text}`}</VisuallyHidden>
         </FileTreeStatus>
       </Tooltip>
+    );
+  };
+
+  const renderTreeNode = (
+    node: GitHubFileTreeNode,
+    level: number,
+    siblings: readonly GitHubFileTreeNode[],
+    position: number
+  ): React.ReactNode => {
+    const isFile = node.type === 'file';
+    const isExpanded = !isFile && expanded.has(node.id);
+    const isSelected = isFile && selectedSet.has(node.id);
+    const onActivate = () => {
+      setActiveId(node.id);
+      itemRefs.current.get(node.id)?.focus();
+      if (isFile) toggleFile(node.id);
+      else toggleExpanded(node.id);
+    };
+    return (
+      <li
+        key={node.id}
+        role="treeitem"
+        aria-level={level}
+        aria-setsize={siblings.length}
+        aria-posinset={position}
+        aria-expanded={isFile ? undefined : isExpanded}
+        aria-selected={isFile ? isSelected : undefined}
+        tabIndex={node.id === tabStopId ? 0 : -1}
+        ref={(element) => {
+          if (element) itemRefs.current.set(node.id, element);
+          else itemRefs.current.delete(node.id);
+        }}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget) setActiveId(node.id);
+        }}
+      >
+        <FileTreeRow
+          data-selected={isSelected || undefined}
+          data-testid={`github-file-tree-item-${node.id}`}
+          onClick={onActivate}
+        >
+          {isFile ? (
+            <ArticleIcon width={18} height={18} fill="currentColor" aria-hidden />
+          ) : (
+            <>
+              <ChevronRightIcon
+                width={14}
+                height={14}
+                fill="currentColor"
+                aria-hidden
+                className={isExpanded ? 'chevron expanded' : 'chevron'}
+              />
+              <FolderRoundedIcon width={18} height={18} fill="currentColor" aria-hidden />
+            </>
+          )}
+          <Typography
+            variant="textB1Regular"
+            component="span"
+            className="label"
+            sx={isFile ? undefined : { fontWeight: 600 }}
+          >
+            {node.label}
+          </Typography>
+          {isSelected && <CheckIcon width={16} height={16} fill="currentColor" aria-hidden />}
+          {renderStatus(node)}
+        </FileTreeRow>
+        {isExpanded && (
+          <FileTreeList role="group" nested>
+            {(node.children ?? []).map((child, index, all) =>
+              renderTreeNode(child, level + 1, all, index + 1)
+            )}
+          </FileTreeList>
+        )}
+      </li>
     );
   };
 
@@ -264,7 +422,14 @@ export function GitHubFileTree({
       {isEmpty ? (
         <FileTreeEmpty role="status">{emptyMessage ?? defaultEmpty}</FileTreeEmpty>
       ) : (
-        <FileTreeList aria-label={ariaLabel}>{visible.map(renderNode)}</FileTreeList>
+        <FileTreeList
+          aria-label={ariaLabel}
+          {...(singleSelect ? { role: 'tree', onKeyDown: onTreeKeyDown } : {})}
+        >
+          {singleSelect
+            ? visible.map((node, index, all) => renderTreeNode(node, 1, all, index + 1))
+            : visible.map(renderNode)}
+        </FileTreeList>
       )}
       {loading && (
         <FileTreeEmpty role="status" aria-label="Loading more files" sx={{ border: 0 }}>

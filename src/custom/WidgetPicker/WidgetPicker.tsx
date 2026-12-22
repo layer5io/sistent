@@ -1,8 +1,8 @@
+import type { SxProps, Theme } from '@mui/material';
 import React from 'react';
 import { Box, IconButton, Stack, Typography } from '../../base';
 import { AddIcon, CloseIcon } from '../../icons';
 import { useTheme } from '../../theme';
-import type { SxProps, Theme } from '@mui/material';
 import { useDashboardLayoutContext } from '../DashboardLayout/DashboardLayoutContext';
 
 export interface WidgetItem {
@@ -12,40 +12,51 @@ export interface WidgetItem {
   [key: string]: unknown; // Allow passing extra widget properties
 }
 
+export type WidgetPickerHeaderPreset = 'default' | 'brand';
+
 export interface WidgetPickerProps {
   /** The list of widgets available to add */
   widgetsToAdd: WidgetItem[];
-  
+
   /** Callback when a widget is clicked to be added */
   onAddWidget: (widget: Omit<WidgetItem, 'key'>, key: string) => void;
-  
+
   /**
    * Preferred close handler. When provided, it takes precedence over the
    * layout context's `closeSidebar` handler.
    *
-   * Note: passing `onClose` does not by itself render the close button. When
-   * embedded in a DashboardLayout BottomSheet (below the `md` breakpoint) the
-   * button is hidden, because the sheet already carries its own close
-   * affordance, unless `showCloseButton` is explicitly set to `true`.
+   * Passing `onClose` does not by itself decide whether the close button
+   * renders (see `showCloseButton`). Inside a DashboardLayout BottomSheet
+   * (below the `md` breakpoint) the button is hidden, because the sheet
+   * already has its own close control, unless `showCloseButton` is `true`.
    */
   onClose?: () => void;
-  
+
   /**
    * Explicit override for close-button visibility.
    * - `true`  → always render the close button.
    * - `false` → never render it.
    * - `undefined` (default) → auto-detect: hidden when embedded in a
-   *   DashboardLayout BottomSheet (to avoid a duplicate 'X'), shown when
-   *   embedded in the desktop sticky sidebar or used standalone.
+   *   DashboardLayout BottomSheet (to avoid a duplicate 'X'); shown in the
+   *   desktop sticky sidebar or standalone, but only when a close handler
+   *   (`onClose` or the layout's `closeSidebar`) is available.
    */
   showCloseButton?: boolean;
 
-  /** Custom background color for the header. Defaults to theme.palette.background.default */
+  /**
+   * Header color preset. The default keeps the neutral background.default / text.primary
+   * treatment; 'brand' uses background.brand.default (falling back to primary.main) with
+   * text.inverse.
+   * @default 'default'
+   */
+  headerPreset?: WidgetPickerHeaderPreset;
+
+  /** Custom background color for the header. Overrides the selected preset's background. */
   headerBackgroundColor?: string;
-  
-  /** Custom text color for the header. Defaults to theme.palette.text.primary */
+
+  /** Custom text color for the header. Overrides the selected preset's text color. */
   headerTextColor?: string;
-  
+
   /** Custom styles for the outer container (e.g. for custom box shadows or borders) */
   containerSx?: SxProps<Theme>;
 }
@@ -55,17 +66,17 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
   onAddWidget,
   onClose,
   showCloseButton,
+  headerPreset = 'default',
   headerBackgroundColor,
   headerTextColor,
-  containerSx = {},
+  containerSx = {}
 }) => {
   const theme = useTheme();
   const layoutContext = useDashboardLayoutContext();
 
-  // Resolve whether to show the close button.
-  // Explicit `showCloseButton` prop always wins.
-  // Otherwise: hide when embedded in the mobile BottomSheet (the sheet already
-  // has its own close/drag affordance), show when on desktop sidebar or standalone.
+  // An explicit `showCloseButton` always wins. Otherwise hide the button inside
+  // the mobile BottomSheet (it has its own close control) and show it only when
+  // there is a handler to call.
   const shouldShowClose =
     showCloseButton !== undefined
       ? showCloseButton
@@ -78,6 +89,14 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
       layoutContext?.closeSidebar?.();
     }
   };
+  const presetBackgroundColor =
+    headerPreset === 'brand'
+      ? (theme.palette.background.brand?.default ?? theme.palette.primary.main)
+      : theme.palette.background.default;
+  const presetTextColor =
+    headerPreset === 'brand' ? theme.palette.text.inverse : theme.palette.text.primary;
+  const resolvedHeaderBackgroundColor = headerBackgroundColor || presetBackgroundColor;
+  const resolvedHeaderTextColor = headerTextColor || presetTextColor;
 
   return (
     <Box
@@ -87,9 +106,9 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
           flexDirection: 'column',
           height: '100%',
           width: '100%',
-          backgroundColor: theme.palette.background.paper,
+          backgroundColor: theme.palette.background.paper
         },
-        ...(Array.isArray(containerSx) ? containerSx : [containerSx]),
+        ...(Array.isArray(containerSx) ? containerSx : [containerSx])
       ]}
     >
       <Stack
@@ -100,17 +119,17 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
           px: 2,
           py: 1.5,
           borderBottom: `1px solid ${theme.palette.divider}`,
-          background: headerBackgroundColor || theme.palette.background.default,
+          background: resolvedHeaderBackgroundColor,
           flexShrink: 0,
-          zIndex: 1,
+          zIndex: 1
         }}
       >
-        <Typography variant="h5" sx={{ color: headerTextColor || theme.palette.text.primary }}>
+        <Typography variant="h5" sx={{ color: resolvedHeaderTextColor }}>
           Widgets
         </Typography>
         {shouldShowClose && (
           <IconButton aria-label="Close widget picker" onClick={handleClose} size="small">
-            <CloseIcon fill={headerTextColor || theme.palette.text.primary} width="20" />
+            <CloseIcon fill={resolvedHeaderTextColor} width="20" />
           </IconButton>
         )}
       </Stack>
@@ -128,10 +147,10 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
           scrollbarColor: `${theme.palette.divider} transparent`,
           '&::-webkit-scrollbar': {
             width: '8px',
-            height: '8px',
+            height: '8px'
           },
           '&::-webkit-scrollbar-track': {
-            background: 'transparent',
+            background: 'transparent'
           },
           '&::-webkit-scrollbar-thumb': {
             backgroundColor: theme.palette.divider,
@@ -139,13 +158,16 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
             border: '2px solid transparent',
             backgroundClip: 'content-box',
             '&:hover': {
-              backgroundColor: theme.palette.text.secondary,
-            },
-          },
+              backgroundColor: theme.palette.text.secondary
+            }
+          }
         }}
       >
         {widgetsToAdd.length === 0 && (
-          <Typography variant="body2" sx={{ color: theme.palette.text.primary, textAlign: 'center', mt: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{ color: theme.palette.text.primary, textAlign: 'center', mt: 2 }}
+          >
             All widgets added to the layout.
           </Typography>
         )}
@@ -161,13 +183,10 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
               flexShrink: 0,
               backgroundColor: theme.palette.background.secondary,
               boxShadow: theme.shadows[1],
-              borderRadius: 1,
+              borderRadius: 1
             }}
           >
-            <Stack
-              direction="row"
-              sx={{ alignItems: "center", justifyContent: "space-between" }}
-            >
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
               <Typography variant="button">{widget.title}</Typography>
               <IconButton
                 aria-label={`Add ${widget.title} widget`}
@@ -185,7 +204,7 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
                   height: 'auto',
                   maxHeight: '180px',
                   objectFit: 'contain',
-                  marginTop: '0.5rem',
+                  marginTop: '0.5rem'
                 }}
               />
             )}

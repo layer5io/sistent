@@ -58,6 +58,7 @@ export {
   isPermissionKeySet,
   useHasPermission,
   usePermission,
+  usePermissionDocsUrl,
   usePermissionUserContext,
   useUnmetPermissionKeys,
   type Key,
@@ -77,7 +78,12 @@ export {
   type UseAccessibleOrgsOptions
 } from './hooks/useAccessibleOrgs';
 
-export { WidgetPicker, type WidgetItem, type WidgetPickerProps } from './custom/WidgetPicker';
+export {
+  WidgetPicker,
+  type WidgetItem,
+  type WidgetPickerHeaderPreset,
+  type WidgetPickerProps
+} from './custom/WidgetPicker';
 
 export { WidgetEmptyState, type WidgetEmptyStateProps } from './custom/WidgetEmptyState';
 

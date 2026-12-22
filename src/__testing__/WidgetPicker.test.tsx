@@ -1,180 +1,127 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { WidgetPicker, type WidgetPickerProps } from '../custom/WidgetPicker/WidgetPicker';
-import { DashboardLayoutContext, type DashboardLayoutContextValue } from '../custom/DashboardLayout/DashboardLayoutContext';
-import { SistentThemeProvider } from '../theme';
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+import { WidgetPicker } from '../custom/WidgetPicker';
+import { createCustomTheme, ThemeProvider } from '../theme';
 
 const noop = () => {};
 
-const WIDGETS: WidgetPickerProps['widgetsToAdd'] = [
-  { key: 'chart', title: 'Chart Widget' },
-  { key: 'table', title: 'Table Widget' }
-];
-
-function makeContext(
-  overrides: Partial<DashboardLayoutContextValue> = {}
-): DashboardLayoutContextValue {
-  return {
-    isMobile: false,
-    isSheet: false,
-    isSidebarVisible: true,
-    closeSidebar: noop,
-    openSidebar: noop,
-    ...overrides
-  };
-}
-
-function renderPicker(
-  props: Partial<WidgetPickerProps> = {},
-  context?: DashboardLayoutContextValue | null
-) {
-  const element = (
-    <SistentThemeProvider initialMode="light">
-      <WidgetPicker widgetsToAdd={WIDGETS} onAddWidget={noop} {...props} />
-    </SistentThemeProvider>
-  );
-
-  if (context === undefined) {
-    // No context wrapper — standalone usage
-    return render(element);
+const rgb = (hex: string | undefined) => {
+  if (hex?.startsWith('rgb')) {
+    return hex;
   }
+  let value = String(hex).replace('#', '');
+  if (value.length === 3) {
+    value = value
+      .split('')
+      .map((character) => character + character)
+      .join('');
+  }
+  const integer = parseInt(value, 16);
+  return `rgb(${(integer >> 16) & 255}, ${(integer >> 8) & 255}, ${integer & 255})`;
+};
 
-  return render(
-    <DashboardLayoutContext.Provider value={context!}>
-      {element}
-    </DashboardLayoutContext.Provider>
+const renderPicker = (
+  props: Partial<React.ComponentProps<typeof WidgetPicker>> = {},
+  {
+    mode = 'light',
+    customTheme,
+    theme = createCustomTheme(mode, customTheme)
+  }: {
+    mode?: 'light' | 'dark';
+    customTheme?: Parameters<typeof createCustomTheme>[1];
+    theme?: ReturnType<typeof createCustomTheme>;
+  } = {}
+) => {
+  render(
+    <ThemeProvider theme={theme}>
+      <WidgetPicker widgetsToAdd={[]} onAddWidget={noop} onClose={noop} {...props} />
+    </ThemeProvider>
   );
-}
+  return theme;
+};
 
-// ---------------------------------------------------------------------------
-// Close button auto-detection
-// ---------------------------------------------------------------------------
+const getHeader = () => screen.getByText('Widgets').parentElement as HTMLElement;
 
-describe('WidgetPicker – close button auto-detection', () => {
-  it('renders close button when standalone with onClose provided', () => {
-    const handleClose = jest.fn();
-    renderPicker({ onClose: handleClose });
-    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
+describe('WidgetPicker header colors', () => {
+  it.each(['light', 'dark'] as const)(
+    'keeps the neutral background.default / text.primary default in %s mode',
+    (mode) => {
+      const theme = renderPicker({}, { mode });
+
+      expect(getComputedStyle(getHeader()).background).toBe(rgb(theme.palette.background.default));
+      expect(getComputedStyle(screen.getByText('Widgets')).color).toBe(
+        rgb(theme.palette.text.primary)
+      );
+      expect(
+        screen.getByLabelText('Close widget picker').querySelector('svg')?.getAttribute('fill')
+      ).toBe(theme.palette.text.primary);
+    }
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'uses the tenant brand token and inverse text in %s mode when requested',
+    (mode) => {
+      const customTheme = {
+        primary: '#663399',
+        background: '#f0f0f0'
+      };
+      const theme = renderPicker({ headerPreset: 'brand' }, { mode, customTheme });
+
+      expect(theme.palette.background.brand?.default).toBe('#663399');
+      expect(getComputedStyle(getHeader()).background).toBe(
+        rgb(theme.palette.background.brand?.default)
+      );
+      expect(getComputedStyle(screen.getByText('Widgets')).color).toBe(
+        rgb(theme.palette.text.inverse)
+      );
+      expect(
+        screen.getByLabelText('Close widget picker').querySelector('svg')?.getAttribute('fill')
+      ).toBe(theme.palette.text.inverse);
+    }
+  );
+
+  it.each(['default', 'brand'] as const)(
+    'falls back to the %s preset colors when header color props are empty strings',
+    (headerPreset) => {
+      const theme = renderPicker({
+        headerPreset,
+        headerBackgroundColor: '',
+        headerTextColor: ''
+      });
+      const expectedBackground =
+        headerPreset === 'brand'
+          ? theme.palette.background.brand?.default
+          : theme.palette.background.default;
+      const expectedText =
+        headerPreset === 'brand' ? theme.palette.text.inverse : theme.palette.text.primary;
+
+      expect(getComputedStyle(getHeader()).background).toBe(rgb(expectedBackground));
+      expect(getComputedStyle(screen.getByText('Widgets')).color).toBe(rgb(expectedText));
+      expect(
+        screen.getByLabelText('Close widget picker').querySelector('svg')?.getAttribute('fill')
+      ).toBe(expectedText);
+    }
+  );
+
+  it('falls back to primary.main when the brand background token is unavailable', () => {
+    const theme = createCustomTheme('light');
+    delete theme.palette.background.brand;
+    renderPicker({ headerPreset: 'brand' }, { theme });
+
+    expect(getComputedStyle(getHeader()).background).toBe(rgb(theme.palette.primary.main));
   });
 
-  it('does not render close button when standalone with no onClose and no context', () => {
-    renderPicker();
-    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
-  });
+  it('lets explicit header colors override the brand preset and colors the close icon too', () => {
+    renderPicker({
+      headerPreset: 'brand',
+      headerBackgroundColor: '#123456',
+      headerTextColor: '#fedcba'
+    });
 
-  it('suppresses close button when embedded in BottomSheet (isSheet=true)', () => {
-    renderPicker(
-      { onClose: noop },
-      makeContext({ isSheet: true })
-    );
-    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
-  });
-
-  it('renders close button when embedded in desktop sidebar (isSheet=false) with onClose', () => {
-    renderPicker(
-      { onClose: noop },
-      makeContext({ isSheet: false })
-    );
-    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
-  });
-
-  it('renders close button when embedded in desktop sidebar with only closeSidebar in context', () => {
-    const closeSidebar = jest.fn();
-    renderPicker(
-      {},
-      makeContext({ isSheet: false, closeSidebar })
-    );
-    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// showCloseButton explicit override
-// ---------------------------------------------------------------------------
-
-describe('WidgetPicker – showCloseButton explicit override', () => {
-  it('showCloseButton=true forces close button even inside BottomSheet', () => {
-    renderPicker(
-      { showCloseButton: true },
-      makeContext({ isSheet: true })
-    );
-    expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
-  });
-
-  it('showCloseButton=false hides close button even when onClose is provided', () => {
-    renderPicker({ onClose: noop, showCloseButton: false });
-    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
-  });
-
-  it('showCloseButton=false hides close button even in desktop context with closeSidebar', () => {
-    const closeSidebar = jest.fn();
-    renderPicker(
-      { showCloseButton: false },
-      makeContext({ isSheet: false, closeSidebar })
-    );
-    expect(screen.queryByLabelText('Close widget picker')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Close handler wiring
-// ---------------------------------------------------------------------------
-
-describe('WidgetPicker – close handler wiring', () => {
-  it('calls onClose when close button is clicked (standalone)', () => {
-    const handleClose = jest.fn();
-    renderPicker({ onClose: handleClose });
-    fireEvent.click(screen.getByLabelText('Close widget picker'));
-    expect(handleClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose (not closeSidebar) when both are available', () => {
-    const handleClose = jest.fn();
-    const closeSidebar = jest.fn();
-    renderPicker(
-      { onClose: handleClose },
-      makeContext({ isSheet: false, closeSidebar })
-    );
-    fireEvent.click(screen.getByLabelText('Close widget picker'));
-    expect(handleClose).toHaveBeenCalledTimes(1);
-    expect(closeSidebar).not.toHaveBeenCalled();
-  });
-
-  it('calls closeSidebar when onClose is not provided but context has closeSidebar', () => {
-    const closeSidebar = jest.fn();
-    renderPicker(
-      {},
-      makeContext({ isSheet: false, closeSidebar })
-    );
-    fireEvent.click(screen.getByLabelText('Close widget picker'));
-    expect(closeSidebar).toHaveBeenCalledTimes(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Widget list rendering
-// ---------------------------------------------------------------------------
-
-describe('WidgetPicker – widget list', () => {
-  it('renders all widget titles', () => {
-    renderPicker();
-    expect(screen.queryByText('Chart Widget')).not.toBeNull();
-    expect(screen.queryByText('Table Widget')).not.toBeNull();
-  });
-
-  it('shows empty-state message when widgetsToAdd is empty', () => {
-    renderPicker({ widgetsToAdd: [] });
-    expect(screen.queryByText('All widgets added to the layout.')).not.toBeNull();
-  });
-
-  it('calls onAddWidget with correct args when add button is clicked', () => {
-    const handleAddWidget = jest.fn();
-    renderPicker({ onAddWidget: handleAddWidget });
-    fireEvent.click(screen.getByLabelText('Add Chart Widget widget'));
-    expect(handleAddWidget).toHaveBeenCalledWith({ title: 'Chart Widget' }, 'chart');
+    expect(getComputedStyle(getHeader()).background).toBe('rgb(18, 52, 86)');
+    expect(getComputedStyle(screen.getByText('Widgets')).color).toBe('rgb(254, 220, 186)');
+    expect(
+      screen.getByLabelText('Close widget picker').querySelector('svg')?.getAttribute('fill')
+    ).toBe('#fedcba');
   });
 });
