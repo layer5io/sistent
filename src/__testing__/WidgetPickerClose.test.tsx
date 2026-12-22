@@ -1,7 +1,9 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  DashboardLayoutContext,
+  type DashboardLayoutContextValue
+} from '../custom/DashboardLayout/DashboardLayoutContext';
 import { WidgetPicker, type WidgetPickerProps } from '../custom/WidgetPicker/WidgetPicker';
-import { DashboardLayoutContext, type DashboardLayoutContextValue } from '../custom/DashboardLayout/DashboardLayoutContext';
 import { SistentThemeProvider } from '../theme';
 
 // ---------------------------------------------------------------------------
@@ -44,9 +46,7 @@ function renderPicker(
   }
 
   return render(
-    <DashboardLayoutContext.Provider value={context!}>
-      {element}
-    </DashboardLayoutContext.Provider>
+    <DashboardLayoutContext.Provider value={context!}>{element}</DashboardLayoutContext.Provider>
   );
 }
 
@@ -67,27 +67,18 @@ describe('WidgetPicker – close button auto-detection', () => {
   });
 
   it('suppresses close button when embedded in BottomSheet (isSheet=true)', () => {
-    renderPicker(
-      { onClose: noop },
-      makeContext({ isSheet: true })
-    );
+    renderPicker({ onClose: noop }, makeContext({ isSheet: true }));
     expect(screen.queryByLabelText('Close widget picker')).toBeNull();
   });
 
   it('renders close button when embedded in desktop sidebar (isSheet=false) with onClose', () => {
-    renderPicker(
-      { onClose: noop },
-      makeContext({ isSheet: false })
-    );
+    renderPicker({ onClose: noop }, makeContext({ isSheet: false }));
     expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
   });
 
   it('renders close button when embedded in desktop sidebar with only closeSidebar in context', () => {
     const closeSidebar = jest.fn();
-    renderPicker(
-      {},
-      makeContext({ isSheet: false, closeSidebar })
-    );
+    renderPicker({}, makeContext({ isSheet: false, closeSidebar }));
     expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
   });
 });
@@ -98,10 +89,7 @@ describe('WidgetPicker – close button auto-detection', () => {
 
 describe('WidgetPicker – showCloseButton explicit override', () => {
   it('showCloseButton=true forces close button even inside BottomSheet', () => {
-    renderPicker(
-      { showCloseButton: true },
-      makeContext({ isSheet: true })
-    );
+    renderPicker({ showCloseButton: true }, makeContext({ isSheet: true }));
     expect(screen.queryByLabelText('Close widget picker')).not.toBeNull();
   });
 
@@ -112,10 +100,7 @@ describe('WidgetPicker – showCloseButton explicit override', () => {
 
   it('showCloseButton=false hides close button even in desktop context with closeSidebar', () => {
     const closeSidebar = jest.fn();
-    renderPicker(
-      { showCloseButton: false },
-      makeContext({ isSheet: false, closeSidebar })
-    );
+    renderPicker({ showCloseButton: false }, makeContext({ isSheet: false, closeSidebar }));
     expect(screen.queryByLabelText('Close widget picker')).toBeNull();
   });
 });
@@ -135,10 +120,7 @@ describe('WidgetPicker – close handler wiring', () => {
   it('calls onClose (not closeSidebar) when both are available', () => {
     const handleClose = jest.fn();
     const closeSidebar = jest.fn();
-    renderPicker(
-      { onClose: handleClose },
-      makeContext({ isSheet: false, closeSidebar })
-    );
+    renderPicker({ onClose: handleClose }, makeContext({ isSheet: false, closeSidebar }));
     fireEvent.click(screen.getByLabelText('Close widget picker'));
     expect(handleClose).toHaveBeenCalledTimes(1);
     expect(closeSidebar).not.toHaveBeenCalled();
@@ -146,10 +128,7 @@ describe('WidgetPicker – close handler wiring', () => {
 
   it('calls closeSidebar when onClose is not provided but context has closeSidebar', () => {
     const closeSidebar = jest.fn();
-    renderPicker(
-      {},
-      makeContext({ isSheet: false, closeSidebar })
-    );
+    renderPicker({}, makeContext({ isSheet: false, closeSidebar }));
     fireEvent.click(screen.getByLabelText('Close widget picker'));
     expect(closeSidebar).toHaveBeenCalledTimes(1);
   });

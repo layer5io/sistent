@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { DashboardLayout } from '../custom/DashboardLayout/DashboardLayout';
-import { DashboardLayoutContext, useDashboardLayoutContext } from '../custom/DashboardLayout/DashboardLayoutContext';
+import {
+  DashboardLayoutContext,
+  useDashboardLayoutContext
+} from '../custom/DashboardLayout/DashboardLayoutContext';
 import { SistentThemeProvider } from '../theme';
 
 // ---------------------------------------------------------------------------
@@ -275,6 +278,68 @@ describe('DashboardLayout – desktop', () => {
 
     expect(onSidebarVisibilityChange).not.toHaveBeenCalled();
   });
+
+  it('stays silent across repeated renders with isSidebarOpen=false and new callback references', () => {
+    const calls: jest.Mock[] = [];
+    const renderWith = (isSidebarOpen: boolean) => {
+      const callback = jest.fn();
+      calls.push(callback);
+      return (
+        <SistentThemeProvider initialMode="light">
+          <DashboardLayout
+            isSidebarOpen={isSidebarOpen}
+            sidebarContent={WIDGETS}
+            onSidebarVisibilityChange={callback}
+          >
+            <div>Dashboard</div>
+          </DashboardLayout>
+        </SistentThemeProvider>
+      );
+    };
+
+    const { rerender } = render(renderWith(false));
+    rerender(renderWith(false));
+    rerender(renderWith(false));
+    calls.forEach((callback) => expect(callback).not.toHaveBeenCalled());
+
+    // Turning edit mode on is still reported, once, to the latest callback.
+    rerender(renderWith(true));
+    expect(calls[calls.length - 1]).toHaveBeenCalledTimes(1);
+    expect(calls[calls.length - 1]).toHaveBeenCalledWith(true);
+  });
+
+  it('labels the reopen FAB after sidebarTitle', () => {
+    renderLayout({ isSidebarOpen: true, sidebarVisible: false, sidebarTitle: 'Chart Library' });
+    expect(screen.queryByLabelText('Open Chart Library')).not.toBeNull();
+    expect(screen.queryByLabelText('Open Widget Picker')).toBeNull();
+  });
+
+  it('merges fabSx over the default FAB position', () => {
+    renderLayout({ isSidebarOpen: true, sidebarVisible: false, fabSx: { bottom: 96 } });
+    const styles = window.getComputedStyle(screen.getByLabelText('Open Widget Picker'));
+    expect(styles.bottom).toBe('96px');
+    expect(styles.right).toBe('24px');
+  });
+
+  it('keeps the context value stable across re-renders with unchanged props', () => {
+    const seen: Array<ReturnType<typeof useDashboardLayoutContext>> = [];
+    function Probe() {
+      seen.push(useDashboardLayoutContext());
+      return null;
+    }
+    // A fresh element tree each time so React actually re-renders the layout.
+    const tree = () => (
+      <SistentThemeProvider initialMode="light">
+        <DashboardLayout isSidebarOpen sidebarContent={<Probe />}>
+          <div>Dashboard</div>
+        </DashboardLayout>
+      </SistentThemeProvider>
+    );
+    const { rerender } = render(tree());
+    rerender(tree());
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen[seen.length - 1]).toBe(seen[0]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -384,6 +449,30 @@ describe('DashboardLayoutContext – standalone usage', () => {
       const styles = window.getComputedStyle(container as Element);
       expect(styles.height).toBe('100dvh');
       expect(styles.maxHeight).toBe('100dvh');
+    });
+
+    it.each(['0px', '0rem', ''])('treats sidebarTopOffset %p as no offset', (sidebarTopOffset) => {
+      renderLayout({
+        isSidebarOpen: true,
+        sidebarTopOffset,
+        sidebarContent: <div data-testid="sidebar-child">content</div>
+      });
+
+      const container = screen.getByTestId('sidebar-child').parentElement;
+      expect(window.getComputedStyle(container as Element).height).toBe('100dvh');
+    });
+
+    it('uses a CSS variable offset in the height calc', () => {
+      renderLayout({
+        isSidebarOpen: true,
+        sidebarTopOffset: 'var(--navbar-height)',
+        sidebarContent: <div data-testid="sidebar-child">content</div>
+      });
+
+      const container = screen.getByTestId('sidebar-child').parentElement;
+      expect(window.getComputedStyle(container as Element).height).toBe(
+        'calc(100dvh - var(--navbar-height))'
+      );
     });
   });
 });

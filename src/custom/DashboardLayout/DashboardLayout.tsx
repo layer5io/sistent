@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import type { SxProps, Theme } from '@mui/material';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Fab } from '../../base';
 import { AddIcon } from '../../icons/Add';
-import { useTheme, useMediaQuery } from '../../theme';
+import { useMediaQuery, useTheme } from '../../theme';
 import { BottomSheet } from '../BottomSheet';
 import { DashboardLayoutContext } from './DashboardLayoutContext';
 
@@ -21,7 +22,10 @@ export interface DashboardLayoutProps {
   sidebarTitle?: string;
 
   /** Optional custom width for the sidebar. Defaults to responsive width. */
-  sidebarWidth?: string | number | Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string | number>>;
+  sidebarWidth?:
+    | string
+    | number
+    | Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string | number>>;
 
   /** Optional sticky top offset for the sidebar (useful if page has a top navbar) */
   sidebarTopOffset?: string | number;
@@ -64,6 +68,14 @@ export interface DashboardLayoutProps {
    * that can reopen the panel.
    */
   showReopenFab?: boolean;
+
+  /**
+   * Extra styles for the reopen FAB, merged over the default
+   * `position: fixed; bottom: 24; right: 24`. Use it to move the FAB when the
+   * host app already has a floating control (e.g. a feedback button) in that
+   * corner.
+   */
+  fabSx?: SxProps<Theme>;
 }
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
@@ -80,6 +92,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   defaultSidebarVisible = true,
   onSidebarVisibilityChange,
   showReopenFab = true,
+  fabSx
 }) => {
   const theme = useTheme();
   // We use the 'md' breakpoint (900px default) to switch between mobile and desktop layout
@@ -123,24 +136,55 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   // Derive sidebar height: if sidebarTopOffset is a non-zero string or number,
   // use calc(100dvh - <offset>) so the sidebar never pushes content off viewport.
+  // '0', '0px', '0rem' and 0 all count as no offset. Non-numeric values such as
+  // 'var(--navbar-height)' parse to NaN and count as an offset when non-empty.
+  const parsedTopOffset = parseFloat(String(sidebarTopOffset));
+  const hasTopOffset = Number.isNaN(parsedTopOffset)
+    ? Boolean(sidebarTopOffset)
+    : parsedTopOffset !== 0;
   const resolvedSidebarHeight =
     sidebarHeight !== undefined
       ? sidebarHeight
-      : sidebarTopOffset && sidebarTopOffset !== '0' && sidebarTopOffset !== 0
+      : hasTopOffset
         ? `calc(100dvh - ${typeof sidebarTopOffset === 'number' ? `${sidebarTopOffset}px` : sidebarTopOffset})`
         : '100dvh';
 
+  // Memoized so consumers of the context don't re-render on every layout render.
+  const sheetContextValue = useMemo(
+    () => ({ isMobile, isSheet: true, isSidebarVisible, closeSidebar, openSidebar }),
+    [isMobile, isSidebarVisible, closeSidebar, openSidebar]
+  );
+  const desktopContextValue = useMemo(
+    () => ({ isMobile, isSheet: false, isSidebarVisible, closeSidebar, openSidebar }),
+    [isMobile, isSidebarVisible, closeSidebar, openSidebar]
+  );
+
+  const reopenFab = showReopenFab && (
+    <Fab
+      color="primary"
+      aria-label={`Open ${sidebarTitle}`}
+      onClick={openSidebar}
+      sx={[
+        (fabTheme) => ({
+          position: 'fixed',
+          bottom: 24,
+          right: 24,
+          zIndex: fabTheme.zIndex.drawer
+        }),
+        ...(Array.isArray(fabSx) ? fabSx : [fabSx])
+      ]}
+    >
+      <AddIcon fill={theme.palette.primary.contrastText} />
+    </Fab>
+  );
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'row', gap: '1rem', width: '100%' }}>
-      <Box sx={{ flex: 1, padding: 0, minWidth: 0 }}>
-        {children}
-      </Box>
+      <Box sx={{ flex: 1, padding: 0, minWidth: 0 }}>{children}</Box>
 
       {isSidebarOpen && isMobile && (
         <>
-          <DashboardLayoutContext.Provider
-            value={{ isMobile, isSheet: true, isSidebarVisible, closeSidebar, openSidebar }}
-          >
+          <DashboardLayoutContext.Provider value={sheetContextValue}>
             <BottomSheet
               open={isSidebarVisible}
               onClose={closeSidebar}
@@ -155,30 +199,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
           {/* FAB appears when Edit Mode is active but the panel has been minimized,
               letting users rearrange the dashboard and pull the picker back up. */}
-          {!isSidebarVisible && showReopenFab && (
-            <Fab
-              color="primary"
-              aria-label="Open Widget Picker"
-              onClick={openSidebar}
-              sx={(fabTheme) => ({
-                position: 'fixed',
-                bottom: 24,
-                right: 24,
-                zIndex: fabTheme.zIndex.drawer,
-              })}
-            >
-              <AddIcon fill={theme.palette.primary.contrastText} />
-            </Fab>
-          )}
+          {!isSidebarVisible && reopenFab}
         </>
       )}
 
       {isSidebarOpen && !isMobile && (
         <>
           {isSidebarVisible ? (
-            <DashboardLayoutContext.Provider
-              value={{ isMobile, isSheet: false, isSidebarVisible, closeSidebar, openSidebar }}
-            >
+            <DashboardLayoutContext.Provider value={desktopContextValue}>
               <Box
                 sx={{
                   width: sidebarWidth,
@@ -187,28 +215,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   top: sidebarTopOffset,
                   alignSelf: 'flex-start',
                   height: resolvedSidebarHeight,
-                  maxHeight: resolvedSidebarHeight,
+                  maxHeight: resolvedSidebarHeight
                 }}
               >
                 {sidebarContent}
               </Box>
             </DashboardLayoutContext.Provider>
           ) : (
-            showReopenFab && (
-              <Fab
-                color="primary"
-                aria-label="Open Widget Picker"
-                onClick={openSidebar}
-                sx={(fabTheme) => ({
-                  position: 'fixed',
-                  bottom: 24,
-                  right: 24,
-                  zIndex: fabTheme.zIndex.drawer,
-                })}
-              >
-                <AddIcon fill={theme.palette.primary.contrastText} />
-              </Fab>
-            )
+            reopenFab
           )}
         </>
       )}
