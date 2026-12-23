@@ -117,7 +117,12 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
 
   /* If the host unmounts while a prompt is open, settle the pending
      promise as cancelled instead of leaving the caller waiting forever. */
-  useEffect(() => () => settle('CANCEL'), []);
+  useEffect(
+    () => () => {
+      settle('CANCEL');
+    },
+    []
+  );
 
   const handleCheckboxChange = () => {
     setState((prevState) => ({ ...prevState, isChecked: !prevState.isChecked }));
