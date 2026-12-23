@@ -58,18 +58,27 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
     showCheckbox: false
   });
 
-  /* This ref is used to store the resolve and reject functions of the promise returned by the show method */
-  const promiseInfoRef = useRef<{ resolve: (value: string) => void; reject: () => void }>({
-    resolve: () => {},
-    reject: () => {}
-  });
+  /* This ref stores the resolve function of the promise returned by show(),
+     or null when no prompt is waiting for an answer. */
+  const promiseInfoRef = useRef<{ resolve: (value: string) => void } | null>(null);
 
   const theme = useTheme();
 
+  /* Settle the pending show() promise, if any, exactly once. Clearing the
+     ref before resolving keeps a second dismissal path from settling again. */
+  const settle = (value: string) => {
+    const pending = promiseInfoRef.current;
+    promiseInfoRef.current = null;
+    pending?.resolve(value);
+  };
+
   /* This function is used to show the prompt */
   const show = (params: ShowParams) => {
-    return new Promise<string>((resolve, reject) => {
-      promiseInfoRef.current = { resolve, reject };
+    /* A prompt still waiting for an answer is dismissed by the new one, so
+       settle it as cancelled instead of orphaning its promise. */
+    settle('CANCEL');
+    return new Promise<string>((resolve) => {
+      promiseInfoRef.current = { resolve };
       setState({
         ...params,
         isOpen: true,
@@ -82,6 +91,14 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
   /* This function is used to hide the prompt */
   const hide = () => {
     setState((prevState) => ({ ...prevState, isOpen: false }));
+  };
+
+  /* Dismissal without choosing an option: backdrop click, Escape, and the
+     close icon all reach Modal's closeModal, so settling here covers every
+     dismissal path the same way the Cancel button does. */
+  const dismiss = () => {
+    hide();
+    settle('CANCEL');
   };
 
   const handleCheckboxChange = () => {
@@ -98,12 +115,11 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
   }));
 
   const { isOpen, primaryOption, title, subtitle, showInfoIcon, headerIcon, showCheckbox } = state;
-  const { resolve } = promiseInfoRef.current;
 
   return (
     <Modal
       open={isOpen}
-      closeModal={hide}
+      closeModal={dismiss}
       title={title}
       id="searchClick"
       headerIcon={headerIcon}
@@ -146,20 +162,14 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
       )}
       <ModalFooter variant="filled" helpText={showInfoIcon} data-testid="prompt-footer">
         <ActionComponent data-testid="prompt-actions">
-          <ModalButtonSecondary
-            data-testid="prompt-secondary-button"
-            onClick={() => {
-              hide();
-              resolve('CANCEL');
-            }}
-          >
+          <ModalButtonSecondary data-testid="prompt-secondary-button" onClick={dismiss}>
             Cancel
           </ModalButtonSecondary>
           <ModalButtonPrimary
             data-testid="prompt-primary-button"
             onClick={() => {
               hide();
-              resolve(primaryOption);
+              settle(primaryOption);
             }}
             style={
               state.variant && {
