@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { createRef } from 'react';
 import { PROMPT_VARIANTS, PromptComponent, type PromptRef } from '../custom/Prompt';
 import { SistentThemeProvider } from '../theme';
@@ -55,6 +55,7 @@ describe('PromptComponent', () => {
     fireEvent.click(backdrop!);
 
     await expect(promise).resolves.toBe('CANCEL');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('resolves CANCEL when dismissed via Escape', async () => {
@@ -64,6 +65,7 @@ describe('PromptComponent', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
 
     await expect(promise).resolves.toBe('CANCEL');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('resolves CANCEL when dismissed via the close icon', async () => {
@@ -73,6 +75,7 @@ describe('PromptComponent', () => {
     fireEvent.click(screen.getByTestId('modal-close-btn'));
 
     await expect(promise).resolves.toBe('CANCEL');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('resolves CANCEL from the Cancel button and the primary option from the primary button', async () => {
@@ -81,6 +84,7 @@ describe('PromptComponent', () => {
     const cancelled = show();
     fireEvent.click(screen.getByTestId('prompt-secondary-button'));
     await expect(cancelled).resolves.toBe('CANCEL');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     const confirmed = show();
     fireEvent.click(screen.getByTestId('prompt-primary-button'));

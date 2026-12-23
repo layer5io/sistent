@@ -19,6 +19,7 @@ interface PromptProps {
 }
 
 interface State {
+  requestId: number;
   isOpen: boolean;
   title: string;
   subtitle?: string;
@@ -47,6 +48,7 @@ export interface PromptRef {
 
 const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) => {
   const [state, setState] = useState<State>({
+    requestId: 0,
     isOpen: false,
     title: '',
     subtitle: '',
@@ -60,16 +62,25 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
 
   /* This ref stores the resolve function of the promise returned by show(),
      or null when no prompt is waiting for an answer. */
-  const promiseInfoRef = useRef<{ resolve: (value: string) => void } | null>(null);
+  const promiseInfoRef = useRef<{ requestId: number; resolve: (value: string) => void } | null>(
+    null
+  );
+  const nextRequestIdRef = useRef(0);
 
   const theme = useTheme();
 
   /* Settle the pending show() promise, if any, exactly once. Clearing the
      ref before resolving keeps a second dismissal path from settling again. */
-  const settle = (value: string) => {
+  const settle = (value: string, requestId?: number) => {
     const pending = promiseInfoRef.current;
+    /* A handler rendered for an earlier prompt must not settle (or hide) a
+       newer prompt that replaced it before React committed the new state. */
+    if (!pending || (requestId !== undefined && pending.requestId !== requestId)) {
+      return false;
+    }
     promiseInfoRef.current = null;
-    pending?.resolve(value);
+    pending.resolve(value);
+    return true;
   };
 
   /* This function is used to show the prompt */
@@ -77,10 +88,12 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
     /* A prompt still waiting for an answer is dismissed by the new one, so
        settle it as cancelled instead of orphaning its promise. */
     settle('CANCEL');
+    const requestId = ++nextRequestIdRef.current;
     return new Promise<string>((resolve) => {
-      promiseInfoRef.current = { resolve };
+      promiseInfoRef.current = { requestId, resolve };
       setState({
         ...params,
+        requestId,
         isOpen: true,
         showInfoIcon: params.showInfoIcon || '',
         showCheckbox: !!params.showCheckbox
@@ -96,9 +109,10 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
   /* Dismissal without choosing an option: backdrop click, Escape, and the
      close icon all reach Modal's closeModal, so settling here covers every
      dismissal path the same way the Cancel button does. */
-  const dismiss = () => {
-    hide();
-    settle('CANCEL');
+  const dismiss = (requestId: number) => {
+    if (settle('CANCEL', requestId)) {
+      hide();
+    }
   };
 
   /* If the host unmounts while a prompt is open, settle the pending
@@ -118,12 +132,21 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
     getCheckboxState
   }));
 
-  const { isOpen, primaryOption, title, subtitle, showInfoIcon, headerIcon, showCheckbox } = state;
+  const {
+    requestId,
+    isOpen,
+    primaryOption,
+    title,
+    subtitle,
+    showInfoIcon,
+    headerIcon,
+    showCheckbox
+  } = state;
 
   return (
     <Modal
       open={isOpen}
-      closeModal={dismiss}
+      closeModal={() => dismiss(requestId)}
       title={title}
       id="searchClick"
       headerIcon={headerIcon}
@@ -166,14 +189,18 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
       )}
       <ModalFooter variant="filled" helpText={showInfoIcon} data-testid="prompt-footer">
         <ActionComponent data-testid="prompt-actions">
-          <ModalButtonSecondary data-testid="prompt-secondary-button" onClick={dismiss}>
+          <ModalButtonSecondary
+            data-testid="prompt-secondary-button"
+            onClick={() => dismiss(requestId)}
+          >
             Cancel
           </ModalButtonSecondary>
           <ModalButtonPrimary
             data-testid="prompt-primary-button"
             onClick={() => {
-              hide();
-              settle(primaryOption);
+              if (settle(primaryOption, requestId)) {
+                hide();
+              }
             }}
             style={
               state.variant && {
