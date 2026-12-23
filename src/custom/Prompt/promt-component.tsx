@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Checkbox, FormControlLabel, Typography } from '../../base';
 import { useTheme } from '../../theme';
 import { Modal, ModalBody, ModalButtonPrimary, ModalButtonSecondary, ModalFooter } from '../Modal';
@@ -100,6 +100,10 @@ const PromptComponent = forwardRef<PromptRef, PromptProps>(({ variant }, ref) =>
     hide();
     settle('CANCEL');
   };
+
+  /* If the host unmounts while a prompt is open, settle the pending
+     promise as cancelled instead of leaving the caller waiting forever. */
+  useEffect(() => () => settle('CANCEL'), []);
 
   const handleCheckboxChange = () => {
     setState((prevState) => ({ ...prevState, isChecked: !prevState.isChecked }));

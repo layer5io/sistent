@@ -30,7 +30,7 @@ const showParams = {
 
 const renderPrompt = () => {
   const ref = createRef<PromptRef>();
-  render(
+  const { unmount } = render(
     <SistentThemeProvider>
       <PromptComponent ref={ref} />
     </SistentThemeProvider>
@@ -42,7 +42,7 @@ const renderPrompt = () => {
     });
     return promise;
   };
-  return { show };
+  return { show, unmount };
 };
 
 describe('PromptComponent', () => {
@@ -97,5 +97,14 @@ describe('PromptComponent', () => {
 
     fireEvent.click(screen.getByTestId('prompt-primary-button'));
     await expect(second).resolves.toBe('Delete');
+  });
+
+  it('resolves CANCEL when unmounted while open', async () => {
+    const { show, unmount } = renderPrompt();
+    const promise = show();
+
+    unmount();
+
+    await expect(promise).resolves.toBe('CANCEL');
   });
 });
