@@ -29,35 +29,45 @@ describe('VisibilityChipMenu', () => {
   it('shows the current visibility icon and collapsed menu state on the chip', () => {
     renderChip();
 
-    const trigger = screen.getByTestId('design-visibility-private');
+    const trigger = screen.getByRole('button', {
+      name: 'Visibility: private, change visibility'
+    });
     expect(screen.getByTestId('private-icon')).not.toBeNull();
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(trigger.getAttribute('aria-label')).toBe('Visibility: private, change visibility');
   });
 
-  it('marks only the current option as selected when the menu opens', () => {
+  it('marks only the current option as checked, with a check, when the menu opens', () => {
     renderChip();
 
-    fireEvent.click(screen.getByTestId('design-visibility-private'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Visibility: private, change visibility' })
+    );
 
     expect(
-      screen.getByTestId('design-visibility-private').getAttribute('aria-expanded')
+      screen
+        .getByRole('button', { name: 'Visibility: private, change visibility' })
+        .getAttribute('aria-expanded')
     ).toBe('true');
-    const current = screen.getByTestId('visibility-toggle-private');
-    expect(current.getAttribute('aria-selected')).toBe('true');
+    const current = screen.getByRole('menuitemradio', { name: /private/i, checked: true });
     expect(current.classList.contains('Mui-selected')).toBe(true);
+    expect(screen.getAllByTestId('visibility-selected-check')).toHaveLength(1);
     expect(
-      screen.getByTestId('visibility-toggle-public').getAttribute('aria-selected')
-    ).toBe('false');
+      current.contains(screen.getByTestId('visibility-selected-check'))
+    ).toBe(true);
+    expect(
+      screen.getByRole('menuitemradio', { name: /public/i, checked: false })
+    ).not.toBeNull();
   });
 
   it('calls onChange with the chosen visibility', () => {
     const onChange = jest.fn();
     renderChip({ onChange });
 
-    fireEvent.click(screen.getByTestId('design-visibility-private'));
-    fireEvent.click(screen.getByTestId('visibility-toggle-public'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Visibility: private, change visibility' })
+    );
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /public/i }));
 
     expect(onChange).toHaveBeenCalledWith(VIEW_VISIBILITY.PUBLIC);
   });
@@ -65,10 +75,31 @@ describe('VisibilityChipMenu', () => {
   it('does not open when disabled', () => {
     renderChip({ enabled: false });
 
-    const trigger = screen.getByTestId('design-visibility-private');
+    const trigger = screen.getByRole('button', { name: 'Visibility: private' });
     expect((trigger as HTMLButtonElement).disabled).toBe(true);
-    expect(trigger.getAttribute('aria-label')).toBe('Visibility: private');
     fireEvent.click(trigger);
-    expect(screen.queryByTestId('visibility-toggle-public')).toBeNull();
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+  });
+
+  it('renders the label with no icon when no options are passed', () => {
+    renderChip({ options: undefined });
+
+    const trigger = screen.getByRole('button', {
+      name: 'Visibility: private, change visibility'
+    });
+    expect(trigger.textContent).toContain(VIEW_VISIBILITY.PRIVATE);
+    expect(screen.queryByTestId('private-icon')).toBeNull();
+    expect(screen.queryByTestId('public-icon')).toBeNull();
+  });
+
+  it('renders the label with no icon when the value matches no option', () => {
+    renderChip({ options: [[VIEW_VISIBILITY.PUBLIC, PublicIcon]] });
+
+    const trigger = screen.getByRole('button', {
+      name: 'Visibility: private, change visibility'
+    });
+    expect(trigger.textContent).toContain(VIEW_VISIBILITY.PRIVATE);
+    expect(screen.queryByTestId('private-icon')).toBeNull();
+    expect(screen.queryByTestId('public-icon')).toBeNull();
   });
 });

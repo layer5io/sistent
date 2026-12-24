@@ -1,4 +1,5 @@
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import CheckIcon from '@mui/icons-material/Check';
 import { MouseEvent, useState } from 'react';
 import { Button, Menu, MenuItem } from '../../base';
 import { iconXSmall } from '../../constants/iconsSizes';
@@ -141,7 +142,8 @@ const VisibilityChipMenu: React.FC<VisibilityChipMenuProps> = ({
           <StyledMenuItem
             key={index}
             selected={visibility === value}
-            aria-selected={visibility === value}
+            role="menuitemradio"
+            aria-checked={visibility === value}
             data-testid={`visibility-toggle-${visibility.toLowerCase()}`}
             onClick={(e) => handleChange(e, visibility)}
           >
@@ -149,6 +151,15 @@ const VisibilityChipMenu: React.FC<VisibilityChipMenuProps> = ({
               <Icon width={16} height={16} />
             </StyledIcon>
             {visibility}
+            {visibility === value && (
+              <span
+                aria-hidden="true"
+                data-testid="visibility-selected-check"
+                style={{ display: 'flex', marginLeft: 'auto', paddingLeft: '0.5rem' }}
+              >
+                <CheckIcon style={{ ...iconXSmall }} />
+              </span>
+            )}
           </StyledMenuItem>
         ))}
       </StyledMenu>
