@@ -25,7 +25,7 @@ const loadBillboard = async () => {
 
 const BBChart = ({ options }: BBChartProps) => {
   const _chartRef = useRef<HTMLDivElement | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{ options: ChartOptions; error: unknown } | null>(null);
 
   useEffect(() => {
     let chart: Chart | undefined;
@@ -39,8 +39,8 @@ const BBChart = ({ options }: BBChartProps) => {
           ...options
         });
       })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(cause);
+      .catch((error: unknown) => {
+        if (!cancelled) setFailure({ options, error });
       });
 
     return () => {
@@ -49,8 +49,9 @@ const BBChart = ({ options }: BBChartProps) => {
     };
   }, [options]);
 
-  // Rethrown while rendering so that an error boundary can catch it.
-  if (error) throw error;
+  // Rethrown while rendering so that an error boundary can catch it. Only for the
+  // options that failed, so that new ones get their own attempt.
+  if (failure && failure.options === options) throw failure.error;
 
   return <div ref={_chartRef} onClickCapture={(e) => e.stopPropagation()} />;
 };

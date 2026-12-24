@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ChartOptions } from 'billboard.js';
 import * as billboard from 'billboard.js';
+import { execFileSync } from 'child_process';
+import { ErrorBoundary as ResettingBoundary } from 'react-error-boundary';
 import { BBChart } from '../custom/BBChart';
 import { ErrorBoundary } from '../custom/ErrorBoundary';
 import { SistentThemeProvider } from '../theme';
@@ -69,5 +71,57 @@ describe('BBChart', () => {
     );
     expect(await screen.findByText(/bad options/)).toBeTruthy();
     log.mockRestore();
+  });
+
+  it('recovers from a failed chart once the boundary resets with valid options', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    generate.mockImplementationOnce(() => {
+      throw new Error('bad options');
+    });
+    const App = ({ chart }: { chart: ChartOptions }) => (
+      <ResettingBoundary resetKeys={[chart]} fallback={<p>failed</p>}>
+        <BBChart options={chart} />
+      </ResettingBoundary>
+    );
+    const { rerender } = render(<App chart={options} />);
+    await screen.findByText('failed');
+
+    rerender(<App chart={{ ...options }} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('failed')).toBeNull();
+    log.mockRestore();
+  });
+
+  it('does not hold a failure against options that arrive along with it', async () => {
+    generate.mockImplementationOnce(() => {
+      throw new Error('bad options');
+    });
+    const { rerender } = render(<BBChart options={options} />);
+    // One act() batches the failure and the new options into the same render.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(generate).toHaveBeenCalledTimes(1);
+      rerender(<BBChart options={{ ...options }} />);
+    });
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+  });
+
+  // The mock above has two features. This runs the real ES modules, in Node
+  // because Jest would load the prebuilt file, twice as if two charts mounted.
+  it('can call every function billboard.js exports, without arguments, on each mount', () => {
+    const program = `
+      const { bb, default: _, ...features } = await import('billboard.js');
+      const register = () => Object.entries(features).map(([name, feature]) => [name, typeof feature()]);
+      register();
+      process.stdout.write(JSON.stringify(register()));`;
+    const registered = JSON.parse(
+      execFileSync(process.execPath, ['--input-type=module', '-e', program], { encoding: 'utf8' })
+    );
+    expect(Object.fromEntries(registered)).toMatchObject({
+      gauge: 'string',
+      donut: 'string',
+      line: 'string',
+      zoom: expect.any(String)
+    });
   });
 });
