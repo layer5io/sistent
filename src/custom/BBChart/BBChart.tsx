@@ -1,25 +1,56 @@
-import { ChartOptions, bb } from 'billboard.js';
-import { memo, useEffect, useRef } from 'react';
+import type { Chart, ChartOptions } from 'billboard.js';
+import { memo, useEffect, useRef, useState } from 'react';
 
 interface BBChartProps {
   options: ChartOptions;
 }
 
+/**
+ * Bundlers take Sistent's CommonJS build, where a static import of billboard.js
+ * becomes a `require` and resolves to `billboard.pkgd.js`, a prebuilt file with
+ * core-js polyfills inside. A dynamic import resolves to its ES modules instead,
+ * and only when a chart is rendered.
+ *
+ * The ES modules register no chart types or interactions by themselves, so a
+ * string such as `type: 'gauge'` would not work. Every function exported next to
+ * `bb` registers one feature; calling them all matches the prebuilt file.
+ */
+const loadBillboard = async () => {
+  const billboard = await import('billboard.js');
+  Object.values(billboard).forEach((register) => {
+    if (typeof register === 'function') (register as () => unknown)();
+  });
+  return billboard.bb;
+};
+
 const BBChart = ({ options }: BBChartProps) => {
   const _chartRef = useRef<HTMLDivElement | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (!_chartRef.current) return;
+    let chart: Chart | undefined;
+    let cancelled = false;
 
-    const chart = bb.generate({
-      bindto: _chartRef.current,
-      ...options
-    });
+    loadBillboard()
+      .then((bb) => {
+        if (cancelled || !_chartRef.current) return;
+        chart = bb.generate({
+          bindto: _chartRef.current,
+          ...options
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause);
+      });
 
     return () => {
-      chart.destroy();
+      cancelled = true;
+      chart?.destroy();
     };
   }, [options]);
+
+  // Rethrown while rendering so that an error boundary can catch it.
+  if (error) throw error;
 
   return <div ref={_chartRef} onClickCapture={(e) => e.stopPropagation()} />;
 };

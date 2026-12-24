@@ -1,0 +1,73 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import type { ChartOptions } from 'billboard.js';
+import * as billboard from 'billboard.js';
+import { BBChart } from '../custom/BBChart';
+import { ErrorBoundary } from '../custom/ErrorBoundary';
+import { SistentThemeProvider } from '../theme';
+
+// Shaped like billboard.js's ES modules: `bb` plus one function per feature.
+jest.mock('billboard.js', () => ({
+  __esModule: true,
+  bb: { generate: jest.fn() },
+  gauge: jest.fn(),
+  zoom: jest.fn()
+}));
+
+const generate = billboard.bb.generate as jest.Mock;
+const options: ChartOptions = { data: { columns: [['CPU', 40]], type: 'gauge' } };
+
+describe('BBChart', () => {
+  const destroy = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    generate.mockReset().mockReturnValue({ destroy });
+  });
+
+  it('registers every billboard.js feature before generating the chart', async () => {
+    const { container } = render(<BBChart options={options} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+
+    expect(generate).toHaveBeenCalledWith({ bindto: container.firstChild, ...options });
+    for (const feature of [billboard.gauge, billboard.zoom] as unknown as jest.Mock[]) {
+      expect(feature.mock.invocationCallOrder[0]).toBeLessThan(
+        generate.mock.invocationCallOrder[0]
+      );
+    }
+  });
+
+  it('replaces the chart when the options change and destroys it on unmount', async () => {
+    const { rerender, unmount } = render(<BBChart options={options} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+
+    rerender(<BBChart options={{ ...options }} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect(destroy).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(destroy).toHaveBeenCalledTimes(2);
+  });
+
+  it('generates nothing when unmounted before billboard.js has loaded', async () => {
+    const { unmount } = render(<BBChart options={options} />);
+    unmount();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('passes a chart error to the nearest error boundary', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    generate.mockImplementation(() => {
+      throw new Error('bad options');
+    });
+    render(
+      <SistentThemeProvider>
+        <ErrorBoundary>
+          <BBChart options={options} />
+        </ErrorBoundary>
+      </SistentThemeProvider>
+    );
+    expect(await screen.findByText(/bad options/)).toBeTruthy();
+    log.mockRestore();
+  });
+});

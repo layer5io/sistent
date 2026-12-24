@@ -120,6 +120,37 @@ const bundledEntries = async (): Promise<string[]> => {
   }
 };
 
+/** The billboard.js files a consumer's bundler takes along with the CommonJS build. */
+const bundledBillboardFiles = async (): Promise<string[]> => {
+  const esbuild = await loadEsbuild();
+  const { metafile } = await esbuild.build({
+    absWorkingDir: ROOT,
+    entryPoints: [path.join(ROOT, 'dist', 'index.js')],
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'browser',
+    mainFields: ['module', 'main'],
+    plugins: [
+      {
+        name: 'externalize-all-but-billboard',
+        setup(build) {
+          build.onResolve({ filter: /^[^./]/ }, (args) =>
+            args.path.startsWith('billboard.js') || path.isAbsolute(args.path)
+              ? undefined
+              : { path: args.path, external: true }
+          );
+        }
+      }
+    ],
+    logLevel: 'silent'
+  });
+  const prefix = 'node_modules/billboard.js/';
+  return Object.keys(metafile.inputs)
+    .filter((input) => input.startsWith(prefix))
+    .map((input) => input.slice(prefix.length));
+};
+
 /** Runs a self-contained CommonJS bundle and returns what it prints. */
 const runBundle = async (code: string): Promise<string> => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sistent-render-'));
@@ -261,6 +292,18 @@ describe('ESM bundle', () => {
     'is the one copy a bundler takes, for both import and require',
     async () => {
       expect(await bundledEntries()).toEqual(['dist/index.js']);
+    },
+    120_000
+  );
+
+  // A `require` of billboard.js resolves to a prebuilt file with core-js
+  // polyfills inside, which no consumer's browserslist can remove.
+  (built ? it : it.skip)(
+    'takes billboard.js as ES modules, not its prebuilt file',
+    async () => {
+      const files = await bundledBillboardFiles();
+      expect(files).toContain('dist-esm/index.esm.js');
+      expect(files.filter((file) => file.startsWith('dist/'))).toEqual([]);
     },
     120_000
   );
