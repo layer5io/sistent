@@ -40,15 +40,12 @@ describe('VisibilityChipMenu', () => {
   it('marks only the current option as checked, with a check, when the menu opens', () => {
     renderChip();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Visibility: private, change visibility' })
-    );
+    const trigger = screen.getByRole('button', {
+      name: 'Visibility: private, change visibility'
+    });
+    fireEvent.click(trigger);
 
-    expect(
-      screen
-        .getByRole('button', { name: 'Visibility: private, change visibility' })
-        .getAttribute('aria-expanded')
-    ).toBe('true');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const current = screen.getByRole('menuitemradio', { name: /private/i, checked: true });
     expect(current.classList.contains('Mui-selected')).toBe(true);
     expect(screen.getAllByTestId('visibility-selected-check')).toHaveLength(1);
