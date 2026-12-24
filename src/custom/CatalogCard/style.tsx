@@ -1,4 +1,5 @@
-import { styled, Typography } from '@mui/material';
+import { Typography } from '@mui/material';
+import { styled } from '../../theme';
 
 type DesignCardProps = {
   outerStyles: React.CSSProperties;
@@ -82,13 +83,12 @@ export const DesignType = styled('span')(({ theme }) => ({
   color: theme.palette.text.inverse,
   borderRadius: '0 1rem 0 2rem'
 }));
-export const MetricsCount = styled('p')(({ theme }) => ({
+export const MetricsCount = styled('p')(() => ({
   fontSize: '1rem',
   textTransform: 'capitalize',
   margin: '0rem',
   lineHeight: '1.5',
   textAlign: 'center',
-  color: theme.palette.text.secondary,
   fontWeight: '600'
 }));
 export const DesignName = styled(Typography)(({ theme }) => ({
@@ -110,10 +110,11 @@ export const MetricsContainerFront = styled('div')(({ theme }) => ({
   justifyContent: 'space-around',
   // borderTop: "0.851px solid #C9DBE3",
   fontSize: '0.2rem',
-  color: theme.palette.text.secondary,
   // margin: "-0.8rem 0.7rem 0",
   padding: '0.9rem 0.1rem',
-  background: theme.palette.background.secondary,
+  ...(theme.palette.surface?.primary && theme.palette.text.default
+    ? { background: theme.palette.surface.primary, color: theme.palette.text.default }
+    : { background: theme.palette.background.default, color: theme.palette.text.primary }),
   position: 'absolute',
   bottom: '0px',
   marginTop: '1.2rem',
@@ -125,9 +126,14 @@ export const MetricsDiv = styled('div')(() => ({
   alignItems: 'center',
   gap: '4px',
   fontSize: '0.2rem',
-  color: 'rgba(26, 26, 26, .8)',
   margin: '0rem',
-  padding: '0.1rem'
+  padding: '0.1rem',
+  '& > svg > path': {
+    fill: 'currentColor'
+  },
+  '& > svg > path[stroke]': {
+    stroke: 'currentColor'
+  }
 }));
 export const DesignDetailsDiv = styled('div')(() => ({
   height: 'max-content',
