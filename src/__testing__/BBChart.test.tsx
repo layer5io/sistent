@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ChartOptions } from 'billboard.js';
 import * as billboard from 'billboard.js';
+import { canvas } from 'billboard.js/canvas';
 import { execFileSync } from 'child_process';
 import { ErrorBoundary as ResettingBoundary } from 'react-error-boundary';
 import { BBChart } from '../custom/BBChart';
@@ -8,12 +9,15 @@ import { ErrorBoundary } from '../custom/ErrorBoundary';
 import { SistentThemeProvider } from '../theme';
 
 // Shaped like billboard.js's ES modules: `bb` plus one function per feature.
-jest.mock('billboard.js', () => ({
-  __esModule: true,
-  bb: { generate: jest.fn() },
-  gauge: jest.fn(),
-  zoom: jest.fn()
-}));
+// Jest resolves `billboard.js/canvas` to the same prebuilt file, so this mock
+// serves both; `canvas` is not enumerable, as the main entry does not export it.
+jest.mock('billboard.js', () =>
+  Object.defineProperty(
+    { __esModule: true, bb: { generate: jest.fn() }, gauge: jest.fn(), zoom: jest.fn() },
+    'canvas',
+    { value: jest.fn() }
+  )
+);
 
 const generate = billboard.bb.generate as jest.Mock;
 const options: ChartOptions = { data: { columns: [['CPU', 40]], type: 'gauge' } };
@@ -38,6 +42,18 @@ describe('BBChart', () => {
     }
   });
 
+  it('registers canvas rendering only for a chart that asks for it', async () => {
+    const { rerender } = render(<BBChart options={options} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    expect(canvas).not.toHaveBeenCalled();
+
+    rerender(<BBChart options={{ ...options, render: { mode: 'canvas' } }} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    expect((canvas as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      generate.mock.invocationCallOrder[1]
+    );
+  });
+
   it('replaces the chart when the options change and destroys it on unmount', async () => {
     const { rerender, unmount } = render(<BBChart options={options} />);
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
@@ -55,6 +71,15 @@ describe('BBChart', () => {
     unmount();
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('destroys a chart whose own callback unmounts it while it is generated', async () => {
+    const { unmount } = render(<BBChart options={options} />);
+    generate.mockImplementation(() => {
+      unmount();
+      return { destroy };
+    });
+    await waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
   });
 
   it('passes a chart error to the nearest error boundary', async () => {
@@ -104,6 +129,10 @@ describe('BBChart', () => {
       rerender(<BBChart options={{ ...options }} />);
     });
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+
+    // The options that failed can be used again after another chart has worked.
+    rerender(<BBChart options={options} />);
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(3));
   });
 
   // The mock above has two features. This runs the real ES modules, in Node

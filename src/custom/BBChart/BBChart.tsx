@@ -13,13 +13,18 @@ interface BBChartProps {
  *
  * The ES modules register no chart types or interactions by themselves, so a
  * string such as `type: 'gauge'` would not work. Every function exported next to
- * `bb` registers one feature; calling them all matches the prebuilt file.
+ * `bb` registers one feature; calling them all matches the prebuilt file. Canvas
+ * rendering has its own entry, loaded only for a chart that asks for it.
  */
-const loadBillboard = async () => {
+const loadBillboard = async (options: ChartOptions) => {
   const billboard = await import('billboard.js');
   Object.values(billboard).forEach((register) => {
     if (typeof register === 'function') (register as () => unknown)();
   });
+  if (options.render?.mode === 'canvas') {
+    const { canvas } = await import('billboard.js/canvas');
+    canvas();
+  }
   return billboard.bb;
 };
 
@@ -31,13 +36,20 @@ const BBChart = ({ options }: BBChartProps) => {
     let chart: Chart | undefined;
     let cancelled = false;
 
-    loadBillboard()
+    loadBillboard(options)
       .then((bb) => {
         if (cancelled || !_chartRef.current) return;
-        chart = bb.generate({
+        const generated = bb.generate({
           bindto: _chartRef.current,
           ...options
         });
+        // A chart callback can unmount this component while the chart is generated.
+        if (cancelled) {
+          generated.destroy();
+          return;
+        }
+        chart = generated;
+        setFailure(null);
       })
       .catch((error: unknown) => {
         if (!cancelled) setFailure({ options, error });

@@ -303,6 +303,7 @@ describe('ESM bundle', () => {
     async () => {
       const files = await bundledBillboardFiles();
       expect(files).toContain('dist-esm/index.esm.js');
+      expect(files).toContain('dist-esm/index.canvas.js');
       expect(files.filter((file) => file.startsWith('dist/'))).toEqual([]);
     },
     120_000
