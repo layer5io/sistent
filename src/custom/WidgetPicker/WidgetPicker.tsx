@@ -3,6 +3,7 @@ import React from 'react';
 import { Box, IconButton, Stack, Typography } from '../../base';
 import { AddIcon, CloseIcon } from '../../icons';
 import { useTheme } from '../../theme';
+import { useDashboardLayoutContext } from '../DashboardLayout/DashboardLayoutContext';
 
 export interface WidgetItem {
   key: string;
@@ -20,8 +21,29 @@ export interface WidgetPickerProps {
   /** Callback when a widget is clicked to be added */
   onAddWidget: (widget: Omit<WidgetItem, 'key'>, key: string) => void;
 
-  /** Optional callback to close the picker (renders a Close icon if provided) */
+  /**
+   * Preferred close handler. When provided, it takes precedence over the
+   * layout context's `closeSidebar` handler.
+   *
+   * Passing `onClose` does not by itself decide whether the close button
+   * renders (see `showCloseButton`). Inside a titled DashboardLayout BottomSheet
+   * (below the `md` breakpoint) the button is hidden, because the sheet
+   * already has its own close control, unless `showCloseButton` is `true`;
+   * an untitled sheet has no close control of its own, so the picker keeps
+   * its button there.
+   */
   onClose?: () => void;
+
+  /**
+   * Explicit override for close-button visibility.
+   * - `true`  → render the close button when a close handler (`onClose` or
+   *   the layout's `closeSidebar`) is available.
+   * - `false` → never render it.
+   * - `undefined` (default) → auto-detect: hidden when embedded in a
+   *   DashboardLayout BottomSheet that shows its own close control (a sheet
+   *   with a title); otherwise shown when a close handler is available.
+   */
+  showCloseButton?: boolean;
 
   /**
    * Header color preset. The default keeps the neutral background.default / text.primary
@@ -45,12 +67,33 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
   widgetsToAdd,
   onAddWidget,
   onClose,
+  showCloseButton,
   headerPreset = 'default',
   headerBackgroundColor,
   headerTextColor,
   containerSx = {}
 }) => {
   const theme = useTheme();
+  const layoutContext = useDashboardLayoutContext();
+
+  // The button only renders when something can handle the click. An explicit
+  // `showCloseButton` wins otherwise; by default it is hidden inside a mobile
+  // BottomSheet that already shows its own close control.
+  const hasCloseHandler = Boolean(onClose ?? layoutContext?.closeSidebar);
+  const sheetShowsOwnClose =
+    Boolean(layoutContext?.isSheet) && layoutContext?.sheetHasCloseControl !== false;
+  const shouldShowClose =
+    showCloseButton !== undefined
+      ? showCloseButton && hasCloseHandler
+      : !sheetShowsOwnClose && hasCloseHandler;
+
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+    } else {
+      layoutContext?.closeSidebar?.();
+    }
+  };
   const presetBackgroundColor =
     headerPreset === 'brand'
       ? (theme.palette.background.brand?.default ?? theme.palette.primary.main)
@@ -89,8 +132,8 @@ export const WidgetPicker: React.FC<WidgetPickerProps> = ({
         <Typography variant="h5" sx={{ color: resolvedHeaderTextColor }}>
           Widgets
         </Typography>
-        {onClose && (
-          <IconButton aria-label="Close widget picker" onClick={onClose} size="small">
+        {shouldShowClose && (
+          <IconButton aria-label="Close widget picker" onClick={handleClose} size="small">
             <CloseIcon fill={resolvedHeaderTextColor} width="20" />
           </IconButton>
         )}
