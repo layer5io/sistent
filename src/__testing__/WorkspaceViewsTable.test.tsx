@@ -70,7 +70,11 @@ const views = [
 ];
 
 // The same object on every render: the assignment hook re-runs an effect when it changes.
-const viewsQueryResult = { data: { views, totalCount: views.length }, refetch: jest.fn() };
+const viewsResult = (rows: Record<string, unknown>[]) => ({
+  data: { views: rows, totalCount: rows.length },
+  refetch: jest.fn()
+});
+let viewsQueryResult = viewsResult(views);
 const useViewsQuery = () => viewsQueryResult;
 const useMutation = () => [jest.fn()];
 
@@ -111,5 +115,18 @@ describe('WorkspaceViewsTable author column', () => {
 
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(openSpy).toHaveBeenCalledWith(`${MESHERY_CLOUD_PROD}/user/${userId}`);
+  });
+
+  test('does not open a profile for a view without an author id', () => {
+    viewsQueryResult = viewsResult([{ ...views[0], id: 'view-3', userId: undefined }]);
+    try {
+      renderTable();
+
+      fireEvent.click(screen.getByAltText('Ada Lovelace'));
+
+      expect(openSpy).not.toHaveBeenCalled();
+    } finally {
+      viewsQueryResult = viewsResult(views);
+    }
   });
 });
