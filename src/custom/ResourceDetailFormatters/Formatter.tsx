@@ -47,6 +47,7 @@ import {
   ContainerFormatterProps,
   DetailSectionProps,
   EnvironmentFormatterProps,
+  EnvironmentValueSource,
   LabelFormatterProps,
   ListFormatterProps,
   MemoryUsageProps,
@@ -100,27 +101,35 @@ const STATUS_COLORS: StatusColorsType = {
   Terminated: { background: red[30], text: 'white' }
 };
 
+// The two fields to show for each kind of `valueFrom` source of an environment variable.
+const ENV_SOURCE_DETAIL_FIELDS: Record<string, [string, string]> = {
+  fieldRef: ['apiVersion', 'fieldPath'],
+  resourceFieldRef: ['containerName', 'resource'],
+  configMapKeyRef: ['name', 'key'],
+  secretKeyRef: ['name', 'key']
+};
+
 export const EnvironmentFormatter: React.FC<EnvironmentFormatterProps> = ({ data }) => {
   if (!data) {
     return null;
   }
-  const convertEnvironmentValue = (obj: {
-    value?: string;
-    valueFrom?: {
-      [key: string]: {
-        apiVersion: string;
-        fieldPath: string;
-      };
-    };
-  }) => {
+  const convertEnvironmentValue = (obj: { value?: string; valueFrom?: EnvironmentValueSource }) => {
     const { value, valueFrom } = obj;
-    if (valueFrom) {
-      const key = Object.keys(valueFrom)[0];
-      const { apiVersion, fieldPath } = valueFrom[key];
-      return `${key}(${apiVersion}: ${fieldPath})`;
-    } else {
+    if (!valueFrom) {
       return value;
     }
+    const source = Object.keys(valueFrom).find((kind) => valueFrom[kind] != null);
+    if (!source) {
+      return value;
+    }
+    const fields = Object.hasOwn(ENV_SOURCE_DETAIL_FIELDS, source)
+      ? ENV_SOURCE_DETAIL_FIELDS[source]
+      : [];
+    const details = fields
+      .map((field) => valueFrom[source]?.[field])
+      .filter(Boolean)
+      .join(': ');
+    return details ? `${source}(${details})` : source;
   };
 
   return (

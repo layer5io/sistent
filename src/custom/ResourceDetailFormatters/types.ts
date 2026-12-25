@@ -67,16 +67,30 @@ export interface KeyValueProps {
   showFold?: boolean;
 }
 
+export interface EnvironmentValueSourceDetails {
+  // fieldRef
+  apiVersion?: string;
+  fieldPath?: string;
+  // resourceFieldRef
+  containerName?: string;
+  resource?: string;
+  // configMapKeyRef and secretKeyRef
+  name?: string;
+  key?: string;
+  optional?: boolean;
+  // other fields of a source, such as the divisor of a resourceFieldRef
+  [field: string]: string | number | boolean | null | undefined;
+}
+
+export interface EnvironmentValueSource {
+  [source: string]: EnvironmentValueSourceDetails | null | undefined;
+}
+
 export interface EnvironmentFormatterProps {
   data?: {
     name: string;
     value?: string;
-    valueFrom?: {
-      [key: string]: {
-        apiVersion: string;
-        fieldPath: string;
-      };
-    };
+    valueFrom?: EnvironmentValueSource;
   }[];
 }
 
