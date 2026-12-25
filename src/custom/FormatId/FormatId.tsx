@@ -10,11 +10,14 @@ interface FormatIdProps {
 
 export const FormatId: React.FC<FormatIdProps> = ({ id }) => {
   const [copied, setCopied] = useState(false);
+  const isMountedRef = useRef(true);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const theme = useTheme();
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
@@ -30,6 +33,9 @@ export const FormatId: React.FC<FormatIdProps> = ({ id }) => {
 
     Promise.resolve(navigator.clipboard.writeText(id))
       .then(() => {
+        if (!isMountedRef.current) {
+          return;
+        }
         setCopied(true);
         if (timeoutRef.current) {
           clearTimeout(timeoutRef.current);
@@ -41,7 +47,9 @@ export const FormatId: React.FC<FormatIdProps> = ({ id }) => {
         }, 2000);
       })
       .catch(() => {
-        setCopied(false);
+        if (isMountedRef.current) {
+          setCopied(false);
+        }
       });
   };
 

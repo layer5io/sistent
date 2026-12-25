@@ -92,4 +92,23 @@ describe('FormatId', () => {
 
     expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
   });
+
+  it('ignores deferred clipboard resolution after unmount', async () => {
+    let resolveWrite: (() => void) | undefined;
+    writeTextMock.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        resolveWrite = resolve;
+      })
+    );
+
+    const { unmount } = renderFormatId();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    unmount();
+
+    await act(async () => {
+      resolveWrite?.();
+    });
+
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });
