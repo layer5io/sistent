@@ -74,12 +74,11 @@ export interface EnvironmentValueSourceDetails {
   // resourceFieldRef
   containerName?: string;
   resource?: string;
+  divisor?: string | number;
   // configMapKeyRef and secretKeyRef
   name?: string;
   key?: string;
   optional?: boolean;
-  // other fields of a source, such as the divisor of a resourceFieldRef
-  [field: string]: string | number | boolean | null | undefined;
 }
 
 export interface EnvironmentValueSource {

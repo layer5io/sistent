@@ -48,6 +48,7 @@ import {
   DetailSectionProps,
   EnvironmentFormatterProps,
   EnvironmentValueSource,
+  EnvironmentValueSourceDetails,
   LabelFormatterProps,
   ListFormatterProps,
   MemoryUsageProps,
@@ -102,7 +103,8 @@ const STATUS_COLORS: StatusColorsType = {
 };
 
 // The two fields to show for each kind of `valueFrom` source of an environment variable.
-const ENV_SOURCE_DETAIL_FIELDS: Record<string, [string, string]> = {
+type EnvironmentSourceField = keyof EnvironmentValueSourceDetails;
+const ENV_SOURCE_DETAIL_FIELDS: Record<string, [EnvironmentSourceField, EnvironmentSourceField]> = {
   fieldRef: ['apiVersion', 'fieldPath'],
   resourceFieldRef: ['containerName', 'resource'],
   configMapKeyRef: ['name', 'key'],
@@ -122,7 +124,7 @@ export const EnvironmentFormatter: React.FC<EnvironmentFormatterProps> = ({ data
     if (!source) {
       return value;
     }
-    const fields = Object.hasOwn(ENV_SOURCE_DETAIL_FIELDS, source)
+    const fields = Object.prototype.hasOwnProperty.call(ENV_SOURCE_DETAIL_FIELDS, source)
       ? ENV_SOURCE_DETAIL_FIELDS[source]
       : [];
     const details = fields

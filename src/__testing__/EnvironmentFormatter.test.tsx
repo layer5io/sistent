@@ -109,12 +109,24 @@ describe('EnvironmentFormatter', () => {
 
   it('shows a source of another kind by its name', () => {
     const text = renderedText([
-      { name: 'TOKEN', valueFrom: { fileKeyRef: { path: 'env/token', key: 'token' } } },
+      { name: 'TOKEN', valueFrom: { fileKeyRef: { key: 'token' } } },
       { name: 'ODD', valueFrom: { toString: { name: 'x' } } }
     ]);
 
     expect(text).toContain('TOKEN:fileKeyRef');
     expect(text).toContain('ODD:toString');
     expect(text).not.toContain('undefined');
+  });
+
+  it('accepts a source typed as a named interface', () => {
+    interface FieldRef {
+      apiVersion: string;
+      fieldPath: string;
+    }
+    const fieldRef: FieldRef = { apiVersion: 'v1', fieldPath: 'metadata.namespace' };
+
+    expect(renderedText([{ name: 'NS', valueFrom: { fieldRef } }])).toContain(
+      'NS:fieldRef(v1: metadata.namespace)'
+    );
   });
 });
