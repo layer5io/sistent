@@ -1,5 +1,4 @@
 import Slide, { SlideProps } from '@mui/material/Slide';
-import { readableTextColor, useTheme } from '../../theme';
 import React, { useId } from 'react';
 import { Box } from '../../base/Box';
 import { Dialog } from '../../base/Dialog';
@@ -7,6 +6,7 @@ import { DialogContent } from '../../base/DialogContent';
 import { IconButton } from '../../base/IconButton';
 import { Typography } from '../../base/Typography';
 import { CloseIcon } from '../../icons/Close';
+import { readableTextColor, useTheme } from '../../theme';
 
 const SlideUp = React.forwardRef<unknown, SlideProps>((props, ref) => (
   <Slide direction="up" ref={ref} {...props} />

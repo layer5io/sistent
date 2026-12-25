@@ -1,6 +1,10 @@
 import { Key } from '@meshery/schemas/permissions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPermissionKeys, isPermissionKeySet, PermissionKeySpec } from '../custom/PermissionProvider';
+import {
+  getPermissionKeys,
+  isPermissionKeySet,
+  PermissionKeySpec
+} from '../custom/PermissionProvider';
 
 /**
  * For a given set of user keys (as returned by `getUserKeys`), check whether
@@ -41,9 +45,9 @@ const hasDefiniteId = <T extends { id?: string }>(org: T): org is T & { id: stri
  * `useLazyGetUserKeysQuery`. Both `cloudApi` and `mesheryApi` export one
  * with the same signature — callers pass whichever is appropriate.
  */
-export type TriggerGetKeys = (
-  arg: { orgId: string }
-) => { unwrap: () => Promise<{ keys?: Array<{ id: string; function: string }> }> };
+export type TriggerGetKeys = (arg: { orgId: string }) => {
+  unwrap: () => Promise<{ keys?: Array<{ id: string; function: string }> }>;
+};
 
 /**
  * Configuration for `useAccessibleOrgs`.
@@ -185,9 +189,7 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
       .filter((org) => org.id !== currentOrgId && checkedOrgs.get(org.id) === true);
   }, [allOrgs, currentOrgId, checkedOrgs]);
 
-  const otherOrgs = (allOrgs ?? [])
-    .filter(hasDefiniteId)
-    .filter((org) => org.id !== currentOrgId);
+  const otherOrgs = (allOrgs ?? []).filter(hasDefiniteId).filter((org) => org.id !== currentOrgId);
 
   const isReady = orgsLoaded && !isChecking && otherOrgs.every((org) => checkedOrgs.has(org.id));
 

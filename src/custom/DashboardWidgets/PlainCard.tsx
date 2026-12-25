@@ -79,7 +79,9 @@ export const PlainCard = ({ title, icon, resources }: PlainCardProps): JSX.Eleme
             <StyledResourceList>
               {resources.map((item) => (
                 <ResourceListItem key={item.link}>
-                  <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>{item.icon}</Box>
+                  <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+                    {item.icon}
+                  </Box>
 
                   <StyledResourceLink
                     href={item.link}

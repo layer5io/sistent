@@ -147,19 +147,21 @@ export const FeedbackSubmitButton = styled(Button)<SubmitProp>(({ isOpen }) => (
   }
 }));
 
-export const FeedbackTriggerButton = styled(Button)<RenderPositionType>(({ theme, renderPosition }) => ({
-  backgroundColor: theme.palette.interactive.primary,
-  color: CULTURED,
-  borderRadius: '5px',
-  padding: '10px 20px',
-  fontSize: '16px',
-  transition: 'bottom 0.5s ease',
-  position: 'fixed',
-  ...positionMap[renderPosition],
-  '&:hover': {
-    boxShadow: theme.shadows[4]
-  }
-}));
+export const FeedbackTriggerButton = styled(Button)<RenderPositionType>(
+  ({ theme, renderPosition }) => ({
+    backgroundColor: theme.palette.interactive.primary,
+    color: CULTURED,
+    borderRadius: '5px',
+    padding: '10px 20px',
+    fontSize: '16px',
+    transition: 'bottom 0.5s ease',
+    position: 'fixed',
+    ...positionMap[renderPosition],
+    '&:hover': {
+      boxShadow: theme.shadows[4]
+    }
+  })
+);
 
 const positionMap: Record<
   'bottom-center' | 'bottom-right' | 'bottom-left' | 'right-top' | 'right-middle' | 'right-bottom',

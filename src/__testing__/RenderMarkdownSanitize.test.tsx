@@ -220,7 +220,9 @@ describe('RenderMarkdown HTML sanitizing', () => {
   });
 
   it('renders images with no-referrer, lazy loading and only src, alt and title', () => {
-    const root = renderMd('<img src="https://example.com/a.png" alt="a" width="9999" height="9999">');
+    const root = renderMd(
+      '<img src="https://example.com/a.png" alt="a" width="9999" height="9999">'
+    );
     const img = root.querySelector('img');
     expect(img).not.toBeNull();
     expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');

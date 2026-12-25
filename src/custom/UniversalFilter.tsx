@@ -183,108 +183,108 @@ function UniversalFilter({
         </FilterHeader>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      {Object.keys(filters).map((filterColumn) => {
-        const options = filters[filterColumn].options;
-        const draftValue = draftFilters[filterColumn] ?? 'All';
-        // When the "All" option is hidden, fall back to the first available option
-        // instead of "All" so the Select never holds an out-of-range value.
-        const isValidValue =
-          draftValue === 'All'
-            ? showAllOption
-            : options.some((option) => option.value === draftValue);
-        const selectValue = isValidValue ? draftValue : (options[0]?.value ?? 'All');
-        return (
-          <div
-            key={filterColumn}
-            role="presentation"
-            data-testid={`${testId}-filter-group-${filterColumn}`}
-          >
-            <InputLabel
-              id={filters[filterColumn].name}
-              data-testid={`${testId}-label-${filterColumn}`}
-            >
-              {filters[filterColumn].name}
-            </InputLabel>
-            <Select
-              data-testid={`${testId}-select-${filterColumn}`}
+        {Object.keys(filters).map((filterColumn) => {
+          const options = filters[filterColumn].options;
+          const draftValue = draftFilters[filterColumn] ?? 'All';
+          // When the "All" option is hidden, fall back to the first available option
+          // instead of "All" so the Select never holds an out-of-range value.
+          const isValidValue =
+            draftValue === 'All'
+              ? showAllOption
+              : options.some((option) => option.value === draftValue);
+          const selectValue = isValidValue ? draftValue : (options[0]?.value ?? 'All');
+          return (
+            <div
               key={filterColumn}
-              value={selectValue}
-              variant={variant}
-              onChange={(e: SelectChangeEvent<unknown>) =>
-                handleFilterChange(e as React.ChangeEvent<{ value: string }>, filterColumn)
-              }
-              style={{
-                width: '20rem',
-                marginBottom: '1rem'
-              }}
-              slotProps={{
-                input: {
-                  'aria-label': 'Without label'
+              role="presentation"
+              data-testid={`${testId}-filter-group-${filterColumn}`}
+            >
+              <InputLabel
+                id={filters[filterColumn].name}
+                data-testid={`${testId}-label-${filterColumn}`}
+              >
+                {filters[filterColumn].name}
+              </InputLabel>
+              <Select
+                data-testid={`${testId}-select-${filterColumn}`}
+                key={filterColumn}
+                value={selectValue}
+                variant={variant}
+                onChange={(e: SelectChangeEvent<unknown>) =>
+                  handleFilterChange(e as React.ChangeEvent<{ value: string }>, filterColumn)
                 }
-              }}
+                style={{
+                  width: '20rem',
+                  marginBottom: '1rem'
+                }}
+                slotProps={{
+                  input: {
+                    'aria-label': 'Without label'
+                  }
+                }}
+                displayEmpty
+              >
+                {showAllOption && (
+                  <MenuItem value="All" data-testid={`${testId}-option-all`}>
+                    All
+                  </MenuItem>
+                )}
+                {options.map((option) => (
+                  <MenuItem
+                    key={option.value}
+                    value={option.value}
+                    data-testid={`${testId}-option-${option.value}`}
+                  >
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </div>
+          );
+        })}
+
+        {datePicker && selectedDateRange && setSelectedDateRange && (
+          <div role="presentation" data-testid={`${testId}-date-range`}>
+            <InputLabel id={`${testId}-quick-range-label`}>Quick Ranges</InputLabel>
+            <Select
+              data-testid={`${testId}-quick-range-select`}
+              value=""
+              variant={variant}
+              onChange={handleQuickRangeChange}
+              style={{ width: '20rem', marginBottom: '1rem' }}
               displayEmpty
             >
-              {showAllOption && (
-                <MenuItem value="All" data-testid={`${testId}-option-all`}>
-                  All
-                </MenuItem>
-              )}
-              {options.map((option) => (
-                <MenuItem
-                  key={option.value}
-                  value={option.value}
-                  data-testid={`${testId}-option-${option.value}`}
-                >
+              {quickDateRanges.map((option) => (
+                <MenuItem key={option.label} value={option.label}>
                   {option.label}
                 </MenuItem>
               ))}
             </Select>
+
+            <DateTimePicker
+              label="Start"
+              value={selectedDateRange.startDate}
+              onChange={handleStartDateChange}
+              data-testid={`${testId}-start-date`}
+            />
+            <DateTimePicker
+              label="End"
+              value={selectedDateRange.endDate}
+              onChange={handleEndDateChange}
+              data-testid={`${testId}-end-date`}
+            />
           </div>
-        );
-      })}
+        )}
 
-      {datePicker && selectedDateRange && setSelectedDateRange && (
-        <div role="presentation" data-testid={`${testId}-date-range`}>
-          <InputLabel id={`${testId}-quick-range-label`}>Quick Ranges</InputLabel>
-          <Select
-            data-testid={`${testId}-quick-range-select`}
-            value=""
-            variant={variant}
-            onChange={handleQuickRangeChange}
-            style={{ width: '20rem', marginBottom: '1rem' }}
-            displayEmpty
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Button
+            variant="contained"
+            onClick={handleApplyOnClick}
+            data-testid={`${testId}-apply-btn`}
           >
-            {quickDateRanges.map((option) => (
-              <MenuItem key={option.label} value={option.label}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </Select>
-
-          <DateTimePicker
-            label="Start"
-            value={selectedDateRange.startDate}
-            onChange={handleStartDateChange}
-            data-testid={`${testId}-start-date`}
-          />
-          <DateTimePicker
-            label="End"
-            value={selectedDateRange.endDate}
-            onChange={handleEndDateChange}
-            data-testid={`${testId}-end-date`}
-          />
+            Apply
+          </Button>
         </div>
-      )}
-
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <Button
-          variant="contained"
-          onClick={handleApplyOnClick}
-          data-testid={`${testId}-apply-btn`}
-        >
-          Apply
-        </Button>
-      </div>
       </div>
     </div>
   );

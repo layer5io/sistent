@@ -95,7 +95,9 @@ describe('UserShareSearch with v1beta3 user records', () => {
 
     expect(input.disabled).toBe(false);
     expect(input.closest('.MuiOutlinedInput-root')?.className).not.toContain('Mui-disabled');
-    expect((screen.getByRole('button', { name: 'Share' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Share' }) as HTMLButtonElement).disabled).toBe(
+      true
+    );
   });
 
   it('disables the search field when the consumer disables the picker', () => {
