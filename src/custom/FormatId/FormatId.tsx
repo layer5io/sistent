@@ -73,7 +73,7 @@ export const FormatId: React.FC<FormatIdProps> = ({ id }) => {
         <IconButton
           type="button"
           size="small"
-          aria-label={copied ? 'Copied' : 'Copy'}
+          aria-label={copied ? 'Copied ID' : 'Copy ID'}
           onClick={copyToClipboard}
           sx={{ padding: '0.25rem' }}
         >

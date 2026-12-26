@@ -34,7 +34,7 @@ describe('FormatId', () => {
     renderFormatId();
 
     expect(screen.getByText('12345678-123...')).toBeTruthy();
-    const copyButton = screen.getByRole('button', { name: 'Copy' });
+    const copyButton = screen.getByRole('button', { name: 'Copy ID' });
     expect(copyButton.getAttribute('type')).toBe('button');
   });
 
@@ -42,27 +42,27 @@ describe('FormatId', () => {
     const parentClick = jest.fn();
     renderFormatId(parentClick);
 
-    const copyButton = screen.getByRole('button', { name: 'Copy' });
+    const copyButton = screen.getByRole('button', { name: 'Copy ID' });
     await act(async () => {
       fireEvent.click(copyButton);
     });
 
     expect(writeTextMock).toHaveBeenCalledWith(sampleId);
     expect(parentClick).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copied ID' })).toBeTruthy();
 
     act(() => {
       jest.advanceTimersByTime(2000);
     });
 
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy ID' })).toBeTruthy();
   });
 
   it('resets the timeout on rapid clicks and cleans up on unmount', async () => {
     const { unmount } = renderFormatId();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy ID' }));
     });
 
     act(() => {
@@ -70,13 +70,13 @@ describe('FormatId', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copied' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copied ID' }));
     });
 
     act(() => {
       jest.advanceTimersByTime(1000);
     });
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copied ID' })).toBeTruthy();
 
     unmount();
     expect(jest.getTimerCount()).toBe(0);
@@ -87,10 +87,25 @@ describe('FormatId', () => {
     renderFormatId();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy ID' }));
     });
 
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy ID' })).toBeTruthy();
+  });
+
+  it('handles unavailable navigator.clipboard safely without marking copied', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true
+    });
+    const parentClick = jest.fn();
+    renderFormatId(parentClick);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy ID' }));
+
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Copy ID' })).toBeTruthy();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('ignores deferred clipboard resolution after unmount', async () => {
@@ -102,7 +117,7 @@ describe('FormatId', () => {
     );
 
     const { unmount } = renderFormatId();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy ID' }));
     unmount();
 
     await act(async () => {
