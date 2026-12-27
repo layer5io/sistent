@@ -120,10 +120,11 @@ describe('FormatId', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy ID' }));
     unmount();
 
+    const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
     await act(async () => {
       resolveWrite?.();
     });
 
-    expect(jest.getTimerCount()).toBe(0);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
   });
 });
