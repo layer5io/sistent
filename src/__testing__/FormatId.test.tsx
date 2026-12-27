@@ -17,8 +17,8 @@ describe('FormatId', () => {
   });
 
   afterEach(() => {
-    jest.useRealTimers();
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   const renderFormatId = (onParentClick?: () => void) =>
