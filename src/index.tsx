@@ -105,13 +105,18 @@ export { ActionButton, type ActionButtonProps, type Option } from './custom/Acti
 export {
   ResourceAccessActorError,
   ShareModal,
+  buildEditorsCanSharePayload,
   buildGrantAccessPayload,
+  buildGrantTeamAccessPayload,
   buildRevokeAccessPayload,
+  buildRevokeTeamAccessPayload,
   toResourceAccessActors,
+  toTeamAccessActors,
   type ResourceAccessActor,
   type ResourceAccessArg,
   type ResourceAccessMappingPayload,
-  type ShareModalProps
+  type ShareModalProps,
+  type ShareModalTeamSharing
 } from './custom/ShareModal';
 
 // `TeamSearchField`'s two prop types travel with it: `teamsData` and

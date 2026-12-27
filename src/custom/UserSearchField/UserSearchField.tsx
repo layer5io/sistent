@@ -69,6 +69,7 @@ const UserShareSearch: React.FC<UserSearchFieldProps> = ({
   const handleShareWithNewUsers = async () => {
     try {
       setIsSharing(true);
+      setError(false);
       const result = await shareWithNewUsers(usersToShareWith);
       if (!result.error) {
         setUsersToShareWith([]);

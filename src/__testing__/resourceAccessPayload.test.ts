@@ -1,7 +1,10 @@
 import {
   ResourceAccessActorError,
+  buildEditorsCanSharePayload,
   buildGrantAccessPayload,
+  buildGrantTeamAccessPayload,
   buildRevokeAccessPayload,
+  buildRevokeTeamAccessPayload,
   toResourceAccessActors
 } from '../custom/ShareModal/resourceAccessPayload';
 
@@ -129,6 +132,37 @@ describe('resource access mapping payload', () => {
       expect(() => buildRevokeAccessPayload([unidentifiableUser])).toThrow(
         ResourceAccessActorError
       );
+    });
+  });
+
+  describe('team payloads', () => {
+    const team = { id: 'b6e6d123-0000-4000-8000-000000000003', name: 'Platform' };
+
+    it('grants with the team actor type', () => {
+      expect(buildGrantTeamAccessPayload([team])).toEqual({
+        grantAccess: [{ actorId: team.id, actorType: 'team' }],
+        revokeAccess: [],
+        notifyUsers: true
+      });
+    });
+
+    it('revokes with the team actor type', () => {
+      expect(buildRevokeTeamAccessPayload([team])).toEqual({
+        grantAccess: [],
+        revokeAccess: [{ actorId: team.id, actorType: 'team' }],
+        notifyUsers: true
+      });
+    });
+  });
+
+  // The server rejects the body without both lists, and must see `false`
+  // rather than an omitted key, which means "leave the setting as stored".
+  it.each([true, false])('sends editorsCanShare %p with empty actor lists', (value) => {
+    expect(buildEditorsCanSharePayload(value)).toEqual({
+      grantAccess: [],
+      revokeAccess: [],
+      notifyUsers: false,
+      editorsCanShare: value
     });
   });
 });

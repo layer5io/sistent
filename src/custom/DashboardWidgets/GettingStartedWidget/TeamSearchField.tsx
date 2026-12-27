@@ -34,6 +34,8 @@ export type Team = Pick<CanonicalTeam, 'id' | 'name'> & {
 export interface TeamSearchFieldProps {
   teamsData: Team[];
   setTeamsData: Dispatch<SetStateAction<Team[]>>;
+  /** Teams left out of the suggestions, such as those that already have access. */
+  excludedTeams?: Team[];
   label?: string;
   orgID: string;
   disabled?: boolean;
@@ -67,6 +69,7 @@ const ToggleButton = styled(Typography)(({ theme }) => ({
 const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
   teamsData,
   setTeamsData,
+  excludedTeams,
   label,
   orgID,
   disabled = false,
@@ -125,8 +128,11 @@ const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
   };
 
   const availableOptions = useMemo(
-    () => options.filter((opt) => !teamsData.some((team) => team.id === opt.id)),
-    [options, teamsData]
+    () =>
+      options.filter(
+        (opt) => ![...teamsData, ...(excludedTeams ?? [])].some((team) => team.id === opt.id)
+      ),
+    [options, teamsData, excludedTeams]
   );
 
   useEffect(() => {
