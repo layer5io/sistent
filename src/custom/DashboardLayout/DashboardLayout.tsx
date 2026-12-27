@@ -17,7 +17,8 @@ export interface DashboardLayoutProps {
   /** The content to render inside the sidebar (e.g., Widget Gallery) */
   sidebarContent: React.ReactNode;
 
-  /** Accessible title for the mobile bottom sheet (used as aria-labelledby on the Dialog).
+  /** Accessible title for the sidebar: the mobile bottom sheet's title (aria-labelledby on the
+   *  Dialog), the desktop sidebar region's aria-label, and the reopen FAB's `Open <title>` label.
    *  Defaults to 'Widget Picker'. */
   sidebarTitle?: string;
 
