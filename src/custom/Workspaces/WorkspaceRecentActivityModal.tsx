@@ -25,18 +25,12 @@ type CanonicalEventsPage = EventComponents['schemas']['EventsPage'];
 /**
  * A workspace activity row, derived from the canonical v1beta3 `EventResult`.
  *
- * The four canonical fields are required here rather than optional: the row
- * renders each one directly and has no fallback. `avatarUrl` is added because
- * the server emits it (meshery-cloud `models.EventResult`, `json:"avatarUrl"`)
- * but the canonical construct does not model it - see
- * https://github.com/meshery/schemas/issues/1145. Drop the addition once that
- * lands.
+ * The fields are required here rather than optional: the row renders each one
+ * directly and has no fallback.
  */
 type EventData = Required<
-  Pick<CanonicalEventResult, 'createdAt' | 'description' | 'firstName' | 'lastName'>
-> & {
-  avatarUrl: string;
-};
+  Pick<CanonicalEventResult, 'createdAt' | 'description' | 'firstName' | 'lastName' | 'avatarUrl'>
+>;
 
 /** The canonical `EventsPage`, narrowed to the fields this modal paginates on. */
 type EventsResponse = Required<Pick<CanonicalEventsPage, 'page' | 'totalCount'>> & {

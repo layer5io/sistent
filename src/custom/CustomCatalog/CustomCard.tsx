@@ -42,21 +42,9 @@ export const DesignCardUrl = styled('a')(() => ({
 export type CanonicalPattern = DesignComponents['schemas']['MesheryPattern'];
 
 /**
- * `catalogData` as it actually arrives on the wire.
- *
- * This is the one place sistent deliberately does *not* take the canonical
- * shape, because the canonical is wrong here. Both servers marshal this object
- * from meshkit's `models/catalog/v1alpha1.CatalogData`, whose JSON tags are
- * `contentClass` and `imageURL` (the latter carries an explicit comment that it
- * was kept at the legacy key name so stored catalog rows would not need
- * rewriting). `@meshery/schemas` instead declares `class` and `snapshotURL`,
- * neither of which is ever emitted - and its own Go models under
- * `models/v1beta1/catalog` disagree again, tagging `pattern_caveats` /
- * `pattern_info` in snake_case.
- *
- * Filed upstream as https://github.com/meshery/schemas/issues/1142. Repoint
- * this at `CanonicalPattern['catalogData']` once that lands; until then the
- * fields below are the verified contract and the canonical is not.
+ * The canonical `catalogData` fields the cards read. Kept as plain strings
+ * because hosts pass stored rows whose values predate the canonical enums; the
+ * key names are pinned to the canonical in `schemaConstructAliases.ts`.
  */
 export interface PatternCatalogData {
   contentClass?: string;
@@ -220,10 +208,7 @@ const CustomCatalogCard: React.FC<CatalogCardProps> = ({
               <ClassWrap catalogClassName={pattern?.catalogData?.contentClass ?? ''} />
               <DesignType>{patternType}</DesignType>
               <CustomTooltip title={pattern.name}>
-                <DesignName
-                  hasRibbon={!!pattern?.catalogData?.contentClass}
-                  tabIndex={0}
-                >
+                <DesignName hasRibbon={!!pattern?.catalogData?.contentClass} tabIndex={0}>
                   {pattern.name}
                 </DesignName>
               </CustomTooltip>

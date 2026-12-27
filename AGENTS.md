@@ -184,15 +184,12 @@ note under "Repo state that looks broken but is pre-existing".
 
 When the canonical is the wrong one, keep the narrower local shape, link a filed `meshery/schemas`
 issue from the type's doc comment, and verify the claim against the actual server struct before
-filing - open examples: [#1142](https://github.com/meshery/schemas/issues/1142) (catalog data),
-[#1143](https://github.com/meshery/schemas/issues/1143), [#1144](https://github.com/meshery/schemas/issues/1144)
-(share/revoke), [#1145](https://github.com/meshery/schemas/issues/1145).
+filing - for example [#1143](https://github.com/meshery/schemas/issues/1143).
 
 Such a workaround needs an expiry date, not just an issue link, or it outlives its upstream fix in
 silence. Pair it with an `// @ts-expect-error` + `RequiresKey<Canonical, 'theMissingKey'>` entry in
 the fixture: the suppression goes unused the moment the canonical gains the key, and tsc reports
-TS2578. `TeamHasNoTeamId`, `EventResultHasNoAvatarUrl` and the two `CatalogDataHasNo*` entries are
-the worked examples.
+TS2578. `TeamHasNoTeamId` is the worked example.
 
 A wire mismatch here is not loud. meshery-cloud decodes request bodies with a strict `json.Unmarshal`
 into `omitempty` structs and still answers 200, so a stale outbound key name is a successful no-op -
