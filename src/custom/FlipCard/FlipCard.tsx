@@ -87,7 +87,7 @@ export function FlipCard({
 
   React.useEffect(() => {
     // This function makes sure that the inner content of the card disappears roughly
-    // after 30 deg rotation has already occured. It will ensure that the user doesn't gets
+    // after 30 deg rotation has already occurred. It will ensure that the user doesn't gets
     // a "blank" card while the card is rotating
     //
     // This guarantee can be offered because of two main reasons:
