@@ -380,14 +380,6 @@ const ShareModal: React.FC<ShareModalProps> = ({
     response?.error ? getResourceAccessErrorText(response.error) || 'Request failed' : '';
 
   const handleShareWithNewUsers = async (newUsers: User[]) => {
-    if (!hasSelectedResource) {
-      notify({
-        message: `Unable to share ${dataName}: no ${dataName} is selected`,
-        event_type: 'error'
-      });
-      return { error: 'no resource selected' };
-    }
-
     // Fail fast on records without a usable identifier: an empty actorId
     // would produce an invalid grantAccess payload and a confusing
     // partial-share result.
@@ -403,6 +395,14 @@ const ShareModal: React.FC<ShareModalProps> = ({
   };
 
   const grantAccess = async (grantPayload: ResourceAccessMappingPayload, recipients: string[]) => {
+    if (!hasSelectedResource) {
+      notify({
+        message: `Unable to share ${dataName}: no ${dataName} is selected`,
+        event_type: 'error'
+      });
+      return { error: 'no resource selected' };
+    }
+
     if (Array.isArray(selectedResource)) {
       const responses = await Promise.all(
         selectedResource.map((resource) =>
@@ -461,14 +461,6 @@ const ShareModal: React.FC<ShareModalProps> = ({
   };
 
   const handleRevokeAccess = async (revokedUsers: User[]) => {
-    if (!hasSelectedResource) {
-      notify({
-        message: `Unable to revoke access to ${dataName}: no ${dataName} is selected`,
-        event_type: 'error'
-      });
-      return { error: 'no resource selected' };
-    }
-
     // Same guard as sharing: never issue a revokeAccess entry with an
     // empty actorId.
     if (revokedUsers.some((user) => !getUserIdentifier(user))) {
@@ -483,6 +475,14 @@ const ShareModal: React.FC<ShareModalProps> = ({
   };
 
   const revokeAccess = async (revokePayload: ResourceAccessMappingPayload, revokees: string[]) => {
+    if (!hasSelectedResource) {
+      notify({
+        message: `Unable to revoke access to ${dataName}: no ${dataName} is selected`,
+        event_type: 'error'
+      });
+      return { error: 'no resource selected' };
+    }
+
     const response = await resourceAccessMutator({
       resourceType,
       resourceId: !Array.isArray(selectedResource) ? selectedResource.id : selectedResource[0].id,

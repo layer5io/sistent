@@ -140,6 +140,45 @@ describe('ShareModal access', () => {
     expect(sentPayload(props).revokeAccess).toEqual([{ actorId: platform.id, actorType: 'team' }]);
   });
 
+  describe('with an empty selection', () => {
+    it('does not share with a team', async () => {
+      const props = await renderModal({ selectedResource: [], teamSharing: teamSharing() });
+
+      fireEvent.mouseDown(screen.getByLabelText('Add Teams'));
+      fireEvent.click(await screen.findByText('Platform', {}, { timeout: 2000 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Share with teams' }));
+
+      await waitFor(() =>
+        expect(props.notify).toHaveBeenCalledWith({
+          message: 'Unable to share design: no design is selected',
+          event_type: 'error'
+        })
+      );
+      expect(props.resourceAccessMutator).not.toHaveBeenCalled();
+      expect(props.notify).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event_type: 'success' })
+      );
+    });
+
+    it('does not remove a team', async () => {
+      const props = await renderModal({
+        selectedResource: [],
+        teamSharing: teamSharing([platform])
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove access for Platform' }));
+
+      await waitFor(() =>
+        expect(props.notify).toHaveBeenCalledWith({
+          message: 'Unable to revoke access to design: no design is selected',
+          event_type: 'error'
+        })
+      );
+      expect(props.resourceAccessMutator).not.toHaveBeenCalled();
+      expect(screen.queryByText('Platform')).not.toBeNull();
+    });
+  });
+
   it('shows why the server refused to remove access', async () => {
     const props = await renderModal({
       resourceAccessMutator: jest.fn().mockResolvedValue(REFUSED)
