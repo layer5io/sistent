@@ -47,7 +47,8 @@ const tableStyleRules = (table: HTMLTableElement) => {
     .flatMap((sheet) => Array.from(sheet.cssRules))
     .filter(
       (rule): rule is CSSStyleRule =>
-        rule instanceof CSSStyleRule && Boolean(rootClass && rule.selectorText.includes(`.${rootClass}`))
+        rule instanceof CSSStyleRule &&
+        Boolean(rootClass && rule.selectorText.includes(`.${rootClass}`))
     );
 };
 
@@ -66,7 +67,9 @@ describe('Table variants', () => {
     const plain = renderTable();
     const striped = renderTable('striped');
     const hoverColor = createCustomTheme('light').palette.action.hover;
-    expect(tableStyleRules(plain.table).some((rule) => rule.selectorText.includes(':nth-of-type('))).toBe(false);
+    expect(
+      tableStyleRules(plain.table).some((rule) => rule.selectorText.includes(':nth-of-type('))
+    ).toBe(false);
     const evenRowRule = tableStyleRules(striped.table).find((rule) =>
       rule.selectorText.includes(':nth-of-type(even)')
     );

@@ -5,7 +5,11 @@ import React from 'react';
 export type TableVariant = 'default' | 'bordered' | 'striped' | 'compact';
 
 export interface TableProps extends MuiTableProps {
-  /** Visual style of the table. */
+  /**
+   * Visual style of the table: `default` leaves the existing styles unchanged,
+   * `bordered` adds cell dividers, `striped` shades even body rows with the
+   * theme hover color, and `compact` reduces cell padding to 4px 8px.
+   */
   variant?: TableVariant;
 }
 
