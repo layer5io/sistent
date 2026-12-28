@@ -258,8 +258,8 @@ export interface ShareModalProps {
   handleRevokeAccess?: (revokedUsser: User[]) => Promise<{ error: string }>;
   /**
    * @deprecated Unused - never read, and it does not gate anything. Revoke is
-   * offered to whoever may share the resource; passing `false` here does not
-   * disable revoking.
+   * offered to the owner or an admin unless the server reports otherwise;
+   * passing `false` here does not disable revoking.
    */
   canRevokeAccess?: boolean;
 
@@ -341,7 +341,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
   const resources = Array.isArray(selectedResource) ? selectedResource : [selectedResource];
 
   // The server's answer wins; the owner check covers servers that report none.
-  const userCanUpdateVisibility = resources.every(
+  const userCanManageAccess = resources.every(
     (resource) =>
       serverSharePermission(resource) ??
       canUpdateResourceVisibility(resource, currentUser, ownerData)
@@ -677,7 +677,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
           <AccessList
             accessList={shareUserData}
             ownerData={ownerData}
-            handleDelete={userCanShare ? handleDelete : undefined}
+            handleDelete={userCanManageAccess ? handleDelete : undefined}
             hostURL={hostURL}
           />
 
@@ -691,7 +691,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
                   {teamsWithAccess.map((team) => (
                     <ListItem key={team.id} style={{ paddingLeft: '0' }}>
                       <ListItemText primary={team.name} />
-                      {userCanShare && (
+                      {userCanManageAccess && (
                         <ListItemSecondaryAction>
                           <RemoveAccessButton
                             label={`Remove access for ${team.name}`}
@@ -745,7 +745,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
                         onClose={handleMenuClose}
                         onOpen={() => setMenu(true)}
                         onChange={updateVisisbility}
-                        disabled={!userCanUpdateVisibility || isUpdatingVisibility}
+                        disabled={!userCanManageAccess || isUpdatingVisibility}
                       >
                         {Object.values(SHARE_MODE).map((option) => (
                           <MenuItem

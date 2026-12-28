@@ -83,6 +83,33 @@ describe('ShareModal access', () => {
     });
   });
 
+  describe('public design with nothing reported', () => {
+    const publicDesign = { ...design, visibility: 'public' };
+
+    it('lets a non-owner add people and teams but not revoke access', async () => {
+      await renderModal({
+        selectedResource: publicDesign,
+        currentUser: jane,
+        teamSharing: teamSharing([platform])
+      });
+
+      await screen.findByText('Platform');
+      expect(screen.queryByPlaceholderText('Add Users')).not.toBeNull();
+      expect(screen.queryByLabelText('Add Teams')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'delete' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove access for Platform' })).toBeNull();
+    });
+
+    it('lets the owner revoke access', async () => {
+      await renderModal({ selectedResource: publicDesign, teamSharing: teamSharing([platform]) });
+
+      expect(
+        await screen.findByRole('button', { name: 'Remove access for Platform' })
+      ).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'delete' })).not.toBeNull();
+    });
+  });
+
   it('shows no team controls unless the host enables them', async () => {
     await renderModal();
     expect(screen.queryByRole('button', { name: 'Share with teams' })).toBeNull();
