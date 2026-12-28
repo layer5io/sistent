@@ -221,6 +221,19 @@ describe('ShareModal access', () => {
       expect(screen.queryByText('Teams with Access')).toBeNull();
     });
 
+    it('does not share teams picked for the previous design', async () => {
+      const modal = await renderModal({ teamSharing: teamSharing() });
+      fireEvent.mouseDown(screen.getByLabelText('Add Teams'));
+      fireEvent.click(await screen.findByText('Platform', {}, { timeout: 2000 }));
+      const share = () =>
+        screen.getByRole('button', { name: 'Share with teams' }) as HTMLButtonElement;
+      expect(share().disabled).toBe(false);
+
+      modal.showDesign({ selectedResource: otherDesign, teamSharing: teamSharing() });
+
+      expect(share().disabled).toBe(true);
+    });
+
     it('hides the teams once the host turns team sharing off', async () => {
       const modal = await renderModal({ teamSharing: teamSharing([platform]) });
       await screen.findByText('Teams with Access');
@@ -280,6 +293,35 @@ describe('ShareModal access', () => {
       expect(toggle().checked).toBe(true);
     });
 
+    it('keeps the next design switchable while the previous one updates', async () => {
+      const first = deferred<object>();
+      const second = deferred<object>();
+      const mutator = jest
+        .fn()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise);
+      const modal = await renderModal({ editorsCanShare: true, resourceAccessMutator: mutator });
+      fireEvent.click(toggle());
+      expect(toggle().disabled).toBe(true);
+
+      modal.showDesign({ selectedResource: otherDesign, editorsCanShare: true });
+      expect(toggle().disabled).toBe(false);
+      fireEvent.click(toggle());
+      expect(toggle().disabled).toBe(true);
+
+      first.resolve({});
+      await waitFor(() =>
+        expect(modal.notify).toHaveBeenCalledWith({
+          message: 'Only the owner can now share design "My Design"',
+          event_type: 'success'
+        })
+      );
+      expect(toggle().disabled).toBe(true);
+
+      second.resolve({});
+      await waitFor(() => expect(toggle().disabled).toBe(false));
+    });
+
     it('keeps the stored value and shows the reason when the server refuses', async () => {
       const props = await renderModal({
         editorsCanShare: true,
@@ -290,7 +332,7 @@ describe('ShareModal access', () => {
       await waitFor(() =>
         expect(props.notify).toHaveBeenCalledWith({
           message:
-            'Failed to update who can share the design. Only the owner may share this design',
+            'Failed to update who can share design "My Design". Only the owner may share this design',
           event_type: 'error'
         })
       );

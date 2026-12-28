@@ -324,7 +324,8 @@ const ShareModal: React.FC<ShareModalProps> = ({
   const [teamsToShareWith, setTeamsToShareWith] = useState<Team[]>([]);
   const [isSharingWithTeams, setIsSharingWithTeams] = useState(false);
   const [editorsMayShare, setEditorsMayShare] = useState(editorsCanShare);
-  const [isUpdatingEditorsMayShare, setIsUpdatingEditorsMayShare] = useState(false);
+  // Ids of the designs whose editors-can-share update is still in flight.
+  const [editorsMayShareUpdates, setEditorsMayShareUpdates] = useState<unknown[]>([]);
 
   // `TeamSearchField` refetches whenever its error handler changes, so the
   // handler stays stable even when the host passes a new `notify` every render.
@@ -348,6 +349,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
   const singleResourceId = Array.isArray(selectedResource) ? undefined : selectedResource?.id;
   const singleResourceIdRef = useRef(singleResourceId);
   singleResourceIdRef.current = singleResourceId;
+  const selectionKey = resources.map((resource) => resource?.id).join(',');
 
   // The server's answer wins; the owner check covers servers that report none.
   const userCanManageAccess = resources.every(
@@ -540,29 +542,33 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
   const handleEditorsMayShareChange = async (_: React.ChangeEvent, checked: boolean) => {
     if (Array.isArray(selectedResource)) return;
-    setIsUpdatingEditorsMayShare(true);
+    const { id, name } = selectedResource;
+    setEditorsMayShareUpdates((pending) => [...pending, id]);
     try {
       const response = await resourceAccessMutator({
         resourceType,
-        resourceId: selectedResource.id,
+        resourceId: id,
         resourceAccessMappingPayload: buildEditorsCanSharePayload(checked)
       });
       if (response?.error) {
         notify({
-          message: withDetail(`Failed to update who can share the ${dataName}`, response.error),
+          message: withDetail(
+            `Failed to update who can share ${dataName} "${name}"`,
+            response.error
+          ),
           event_type: 'error'
         });
         return;
       }
-      if (singleResourceIdRef.current === selectedResource.id) setEditorsMayShare(checked);
+      if (singleResourceIdRef.current === id) setEditorsMayShare(checked);
       notify({
         message: checked
-          ? `People who can edit this ${dataName} can now share it`
-          : `Only the owner can now share this ${dataName}`,
+          ? `People who can edit ${dataName} "${name}" can now share it`
+          : `Only the owner can now share ${dataName} "${name}"`,
         event_type: 'success'
       });
     } finally {
-      setIsUpdatingEditorsMayShare(false);
+      setEditorsMayShareUpdates((pending) => pending.filter((pendingId) => pendingId !== id));
     }
   };
 
@@ -639,6 +645,9 @@ const ShareModal: React.FC<ShareModalProps> = ({
   }, [loadTeamsWithAccess]);
 
   useEffect(() => setEditorsMayShare(editorsCanShare), [editorsCanShare, singleResourceId]);
+
+  // Teams picked for one selection must not be shared with the next.
+  useEffect(() => setTeamsToShareWith([]), [selectionKey]);
 
   const useTeamSearchNotifications = useCallback(
     () => ({ handleError: handleTeamSearchError }),
@@ -798,7 +807,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
               control={
                 <Switch
                   checked={editorsMayShare}
-                  disabled={isUpdatingEditorsMayShare}
+                  disabled={editorsMayShareUpdates.includes(singleResourceId)}
                   onChange={handleEditorsMayShareChange}
                 />
               }
