@@ -245,7 +245,7 @@ export interface ShareModalProps {
   handleShareWithNewUsers?: (newUsers: User[]) => Promise<{ error: string }>;
   /**
    * @deprecated Unused - never read, and it does not gate anything. The
-   * component computes `userCanShareWithNewUsers` itself from
+   * component computes `userCanShare` itself from
    * `selectedResource`, `currentUser` and `ownerData`; passing `false` here
    * does not disable sharing.
    */
@@ -287,7 +287,7 @@ export interface ShareModalProps {
 }
 
 /**
- * ShareModal component allows sharing a resource with specified users
+ * ShareModal component allows sharing a resource with specified users and teams
  * and configuring visibility options.
  */
 const ShareModal: React.FC<ShareModalProps> = ({
