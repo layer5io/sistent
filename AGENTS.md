@@ -101,6 +101,18 @@ Keep that peer list in step with the enforced set in the test above. Use the
 Known live instance: [#1735](https://github.com/layer5io/sistent/issues/1735) (`date-fns` in
 `src/custom/UniversalFilter.tsx`).
 
+## Bundlers get the CommonJS build, on purpose
+
+`main` and `module` both name `dist/index.js`. Do not point `module` at `dist/index.mjs`, or add an
+`exports` map that offers it, while `@sistent/mui-datatables` ships CommonJS only: the ESM build
+loads Material UI's ESM copy and the data table its CommonJS copy, so their React contexts differ.
+A `TableCell` from sistent in a column's `customHeadRender` then renders as a plain `<td>`, as it did
+in 0.25.1. [`src/__testing__/esmBundleLoads.test.ts`](src/__testing__/esmBundleLoads.test.ts) guards it.
+
+`dist/index.mjs` still ships. A default import of a CommonJS-only package there is its whole exports
+object, even when it sets `__esModule`, so unwrap `.default` as `src/custom/ResponsiveDataTable.tsx`
+does; the build succeeds either way and only rendering fails.
+
 ## A type in the public API needs a real dependency, not a devDependency
 
 The runtime bundle and the declaration bundle disagree about externals. `tsup` inlines
@@ -253,6 +265,31 @@ commit's own author identity. The rule, the enforcement, and the repair recipe l
 The agent-specific trap: the usual offender is a follow-up commit (review fix, doc update, rebase
 fixup), not the first one. Sign every commit you add, including the ones an automated pass makes
 for you.
+
+## No AI attribution
+
+Never add AI attribution anywhere - commits, pull request descriptions, issues, comments, or
+files: no `Co-Authored-By` or session trailers, no "Generated with" footers, no session links.
+This is enforced for Claude Code sessions, local and cloud, by `.claude/hooks/no-ai-attribution.sh`
+and the `attribution` keys in `.claude/settings.json`.
+
+## Worktrees and landing a change
+
+- **Work in a treehouse worktree, never in the main clone.** Other agent sessions and the
+  no-mistakes pipeline share the main clone. Take a worktree with
+  `treehouse get --lease -b <branch>` (it prints the path; `--base <branch>` starts it from
+  another branch), work there, and release it with `treehouse return <path>` once the change
+  has merged. `treehouse status` lists the pool. Never make one with `git worktree add` or a
+  second clone.
+- **Land every change through no-mistakes, at most three runs per pull request.** Commit in
+  the worktree, then run `no-mistakes axi run --intent "<goal>"` (a clone without a
+  `no-mistakes` remote needs `no-mistakes init` once). `no-mistakes axi status` shows the step
+  and its findings, and `no-mistakes axi respond` answers a review gate. The pipeline reviews,
+  tests, pushes and opens the pull request. Drive it with the vendored skill at
+  `.agents/skills/no-mistakes/SKILL.md`. After the third run, open an issue for anything
+  still flagged and hand the pull request to a human. A run that stopped on a usage limit
+  counts; one cancelled before it did anything does not. Three runs do not waive the merge gate.
+- **A pull request that changes any path outside documentation, the website, and CI merges only with a green no-mistakes run on its current head.** Documentation is `docs/**`. The website (`design.layer5.io`) is `site/**` and root `CNAME`. CI is `.github/workflows/**`. The check is `PR must be raised via no-mistakes`: `review`, `test`, and `document` must each be `completed` in a head-bound attestation.
 
 ## Maintaining this file
 

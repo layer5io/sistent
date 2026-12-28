@@ -20,13 +20,34 @@ import { WorkspaceIcon } from '../../icons';
 import { useTheme } from '../../theme';
 import { CustomTooltip } from '../CustomTooltip';
 import { CanonicalWorkspace } from '../Workspaces/types';
+import {
+  splitDescriptionIntoSegments,
+  workspaceActivityLinkTargets,
+  type WorkspaceActivityDesignMetadata,
+  type WorkspaceActivityLinkBuilders
+} from './workspaceActivityLinks';
+
+export type { WorkspaceActivityLinkBuilders } from './workspaceActivityLinks';
+
+type CanonicalEventResult = EventComponents['schemas']['EventResult'];
 
 // A row of the workspace activity feed, derived from the canonical v1beta3
-// `EventResult`. Required rather than optional because the widget renders each
-// value directly with no fallback.
-type Activity = Required<
-  Pick<EventComponents['schemas']['EventResult'], 'createdAt' | 'description'>
->;
+// `EventResult`. `createdAt` and `description` stay required because the row
+// renders each one directly. The other identity fields are optional so a row
+// that only has those two still type-checks.
+//
+// `owner`, `firstName`, `lastName`, and `email` are picked from EventResult,
+// so a rename upstream fails here. `actedUpon` and `metadata` are not
+// declared on EventResult in @meshery/schemas 1.3.44. Cloud workspace events
+// still emit them, so they are intersected locally. Upstream declared both in
+// 1.3.116 (https://github.com/meshery/schemas/issues/1353). The RequiresKey
+// suppressions in schemaConstructAliases.ts expire (TS2578) when the construct
+// gains each key. Fold that key into the Pick at that point.
+type Activity = Required<Pick<CanonicalEventResult, 'createdAt' | 'description'>> &
+  Partial<Pick<CanonicalEventResult, 'owner' | 'firstName' | 'lastName' | 'email'>> & {
+    actedUpon?: string;
+    metadata?: WorkspaceActivityDesignMetadata;
+  };
 
 // The workspace-selector projection: only the two fields this widget renders,
 // derived from the canonical v1beta3 construct so a rename upstream fails here
@@ -40,6 +61,7 @@ interface WorkspaceActivityCardProps {
   workspaces: Workspace[];
   isEventsLoading: boolean;
   workspacePagePath: string;
+  linkBuilders?: WorkspaceActivityLinkBuilders;
 }
 
 const StyledCard = styled(Card)(({ theme }) => ({
@@ -98,13 +120,24 @@ const EmptyStateTypography = styled(Typography)(({ theme }) => ({
   color: theme.palette.background.neutral?.pressed
 }));
 
+// Same brand color markdown anchors use for hyperlinks.
+const ActivityLink = styled('a')(({ theme }) => ({
+  color: theme.palette.background.brand?.default,
+  cursor: 'pointer',
+  textDecoration: 'none',
+  '&:hover': {
+    textDecoration: 'underline'
+  }
+}));
+
 const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
   selectedWorkspace,
   handleWorkspaceChange,
   activities,
   workspaces,
   isEventsLoading,
-  workspacePagePath
+  workspacePagePath,
+  linkBuilders
 }) => {
   const theme = useTheme();
 
@@ -114,6 +147,23 @@ const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
     secondaryFill: theme.palette.icon.disabled,
     opacity: 0.6,
     iconMedium
+  };
+
+  const descriptionFor = (activity: Activity) => {
+    const targets = workspaceActivityLinkTargets(activity, workspaces ?? [], linkBuilders);
+    const segments = splitDescriptionIntoSegments(activity.description, targets);
+    if (!segments.some((segment) => segment.kind === 'link')) {
+      return activity.description;
+    }
+    return segments.map((segment, segmentIndex) =>
+      segment.kind === 'link' ? (
+        <ActivityLink key={`${segment.href}-${segmentIndex}`} href={segment.href}>
+          {segment.text}
+        </ActivityLink>
+      ) : (
+        <span key={`text-${segmentIndex}`}>{segment.text}</span>
+      )
+    );
   };
 
   return (
@@ -159,7 +209,7 @@ const WorkspaceActivityCard: React.FC<WorkspaceActivityCardProps> = ({
                     primary={
                       <span>
                         <strong>{moment(activity.createdAt).format('MMM D')}:</strong>{' '}
-                        {activity.description}
+                        {descriptionFor(activity)}
                       </span>
                     }
                   />

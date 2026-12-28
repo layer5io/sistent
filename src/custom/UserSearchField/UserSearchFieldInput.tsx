@@ -43,6 +43,7 @@ interface UserSearchFieldProps {
   currentUserData: User | null;
   searchedUsers: User[];
   isUserSearchLoading: boolean;
+  /** Receives the text exactly as typed, not URL-encoded. */
   fetchSearchedUsers: (value: string) => void;
   usersSearch: string;
   setUsersSearch: React.Dispatch<React.SetStateAction<string>>;
@@ -146,9 +147,11 @@ const UserSearchField: React.FC<UserSearchFieldProps> = ({
         setUsersSearch('');
         setHasInitialFocus(true);
       } else {
-        const encodedValue = encodeURIComponent(newValue);
         setUsersSearch(newValue);
-        fetchSearchedUsers(encodedValue);
+        // Hand over the text as typed: callers pass it to an HTTP client that
+        // encodes query values itself, so encoding here too would send
+        // `a%2540b` for `a@b`, which matches no address.
+        fetchSearchedUsers(newValue);
         setError('');
         setOpen(true);
         setHasInitialFocus(false);
