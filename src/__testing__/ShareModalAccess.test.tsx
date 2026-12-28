@@ -38,14 +38,28 @@ const renderModal = async (overrides: Partial<ShareModalProps> = {}) => {
     ...overrides
   } as unknown as ShareModalProps;
 
-  render(
+  const { rerender } = render(
     <SistentThemeProvider>
       <ShareModal {...props} />
     </SistentThemeProvider>
   );
   await screen.findByText('jane@example.com');
-  return props;
+  const showDesign = (next: Partial<ShareModalProps>) =>
+    rerender(
+      <SistentThemeProvider>
+        <ShareModal {...props} {...next} />
+      </SistentThemeProvider>
+    );
+  return Object.assign(props, { showDesign });
 };
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => (resolve = res));
+  return { promise, resolve };
+};
+
+const otherDesign = { id: 'other-design-id', name: 'Other Design', visibility: 'private' };
 
 const teamSharing = (withAccess: { id: string; name: string }[] = []) => {
   const getTeams = jest.fn(() => ({ unwrap: () => Promise.resolve({ teams: [platform] }) }));
@@ -193,6 +207,31 @@ describe('ShareModal access', () => {
     );
   });
 
+  describe('after the host selects another design', () => {
+    it('drops teams that a slow fetch returns for the previous design', async () => {
+      const slow = deferred<{ id: string; name: string }[]>();
+      const first = { ...teamSharing(), fetchAccessTeams: jest.fn(() => slow.promise) };
+      const modal = await renderModal({ teamSharing: first });
+
+      modal.showDesign({ selectedResource: otherDesign, teamSharing: teamSharing() });
+      slow.resolve([platform]);
+
+      await waitFor(() => expect(first.fetchAccessTeams).toHaveBeenCalled());
+      await new Promise((res) => setTimeout(res, 50));
+      expect(screen.queryByText('Teams with Access')).toBeNull();
+    });
+
+    it('hides the teams once the host turns team sharing off', async () => {
+      const modal = await renderModal({ teamSharing: teamSharing([platform]) });
+      await screen.findByText('Teams with Access');
+
+      modal.showDesign({ teamSharing: undefined });
+
+      expect(screen.queryByText('Teams with Access')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove access for Platform' })).toBeNull();
+    });
+  });
+
   describe('editors-can-share switch', () => {
     const LABEL = 'People who can edit can also share and change visibility';
     const toggle = () => screen.getByLabelText(LABEL) as HTMLInputElement;
@@ -214,6 +253,31 @@ describe('ShareModal access', () => {
 
       await waitFor(() => expect(toggle().checked).toBe(false));
       expect(sentPayload(props).editorsCanShare).toBe(false);
+    });
+
+    it('shows the stored value of the next design after a local change', async () => {
+      const modal = await renderModal({ editorsCanShare: true });
+      fireEvent.click(toggle());
+      await waitFor(() => expect(toggle().checked).toBe(false));
+
+      modal.showDesign({ selectedResource: otherDesign, editorsCanShare: true });
+
+      expect(toggle().checked).toBe(true);
+    });
+
+    it('does not apply a late answer for the previous design to the next one', async () => {
+      const pending = deferred<object>();
+      const modal = await renderModal({
+        editorsCanShare: true,
+        resourceAccessMutator: jest.fn(() => pending.promise)
+      });
+      fireEvent.click(toggle());
+
+      modal.showDesign({ selectedResource: otherDesign, editorsCanShare: true });
+      pending.resolve({});
+
+      await waitFor(() => expect(modal.notify).toHaveBeenCalled());
+      expect(toggle().checked).toBe(true);
     });
 
     it('keeps the stored value and shows the reason when the server refuses', async () => {

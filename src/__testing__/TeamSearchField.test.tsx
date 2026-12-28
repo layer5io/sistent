@@ -104,4 +104,32 @@ describe('TeamSearchField', () => {
     expect(within(listbox).queryByText('Beta Team')).not.toBeNull();
     expect(within(listbox).queryByText('Alpha Team')).toBeNull();
   });
+
+  it("reports the server's reason when the team search is refused", async () => {
+    const handleError = jest.fn();
+    const refusedQuery = () => [
+      jest.fn().mockReturnValue({
+        unwrap: () => Promise.reject({ status: 403, data: { error: 'Not a member of this org' } })
+      })
+    ];
+    const Refused = () => {
+      const [teams, setTeams] = useState<Team[]>([]);
+      return (
+        <TeamSearchField
+          teamsData={teams}
+          setTeamsData={setTeams}
+          orgID="test-org"
+          useLazyGetTeamsQuery={refusedQuery}
+          useNotificationHandlers={() => ({ handleError })}
+        />
+      );
+    };
+    renderWithTheme(<Refused />);
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Team' } });
+
+    await waitFor(() => expect(handleError).toHaveBeenCalledWith('Not a member of this org'), {
+      timeout: 1500
+    });
+  });
 });

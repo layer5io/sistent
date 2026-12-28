@@ -211,7 +211,10 @@ export interface ShareModalTeamSharing {
   /** Organization whose teams can be picked. */
   orgID: string;
   useLazyGetTeamsQuery: TeamSearchFieldProps['useLazyGetTeamsQuery'];
-  /** Function to fetch the teams that have access. Keep its identity stable. */
+  /**
+   * Function to fetch the teams that have access. Pass a new function when the
+   * selected design changes and keep its identity stable otherwise.
+   */
   fetchAccessTeams: () => Promise<Team[]>;
 }
 
@@ -339,6 +342,12 @@ const ShareModal: React.FC<ShareModalProps> = ({
     : Boolean(selectedResource);
 
   const resources = Array.isArray(selectedResource) ? selectedResource : [selectedResource];
+
+  // Responses that arrive after the host selected another design must not
+  // land on the one now shown.
+  const singleResourceId = Array.isArray(selectedResource) ? undefined : selectedResource?.id;
+  const singleResourceIdRef = useRef(singleResourceId);
+  singleResourceIdRef.current = singleResourceId;
 
   // The server's answer wins; the owner check covers servers that report none.
   const userCanManageAccess = resources.every(
@@ -545,7 +554,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
         });
         return;
       }
-      setEditorsMayShare(checked);
+      if (singleResourceIdRef.current === selectedResource.id) setEditorsMayShare(checked);
       notify({
         message: checked
           ? `People who can edit this ${dataName} can now share it`
@@ -608,20 +617,28 @@ const ShareModal: React.FC<ShareModalProps> = ({
   }, [fetchAccessActors]);
 
   const fetchAccessTeams = teamSharing?.fetchAccessTeams;
+  // The host passes a new `fetchAccessTeams` for each design, so a response
+  // from a replaced one belongs to another design and is dropped.
+  const currentFetchAccessTeams = useRef(fetchAccessTeams);
+  currentFetchAccessTeams.current = fetchAccessTeams;
   const loadTeamsWithAccess = useCallback(async () => {
     if (!fetchAccessTeams) return;
     try {
-      setTeamsWithAccess((await fetchAccessTeams()) ?? []);
+      const teams = await fetchAccessTeams();
+      if (currentFetchAccessTeams.current === fetchAccessTeams) setTeamsWithAccess(teams ?? []);
     } catch (error) {
-      handleTeamSearchError(getResourceAccessErrorText(error));
+      if (currentFetchAccessTeams.current === fetchAccessTeams) {
+        handleTeamSearchError(getResourceAccessErrorText(error));
+      }
     }
   }, [fetchAccessTeams, handleTeamSearchError]);
 
   useEffect(() => {
+    setTeamsWithAccess([]);
     loadTeamsWithAccess();
   }, [loadTeamsWithAccess]);
 
-  useEffect(() => setEditorsMayShare(editorsCanShare), [editorsCanShare]);
+  useEffect(() => setEditorsMayShare(editorsCanShare), [editorsCanShare, singleResourceId]);
 
   const useTeamSearchNotifications = useCallback(
     () => ({ handleError: handleTeamSearchError }),

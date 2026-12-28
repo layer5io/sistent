@@ -7,6 +7,7 @@ import { Chip, CircularProgress, TextField, Tooltip } from '../../../base';
 import { iconSmall } from '../../../constants/iconsSizes';
 import { CloseIcon } from '../../../icons';
 import { DeletedAt, isSoftDeleted } from '../../../utils/nullTime';
+import { getResourceAccessErrorText } from '../../ShareModal/resourceAccessError';
 import { CanonicalTeam } from '../../Workspaces/types';
 
 /**
@@ -96,7 +97,7 @@ const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
             setIsLoading(false);
           })
           .catch((err: any) => {
-            handleError(err?.message);
+            handleError(getResourceAccessErrorText(err));
             setIsLoading(false);
           });
       }, 300),
