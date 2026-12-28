@@ -50,7 +50,7 @@ export const toResourceAccessActors = (users: User[]): ResourceAccessActor[] => 
 };
 
 /** Maps team records onto share actors. */
-export const toTeamAccessActors = (teams: { id: string }[]): ResourceAccessActor[] =>
+const toTeamAccessActors = (teams: { id: string }[]): ResourceAccessActor[] =>
   teams.map((team) => ({ actorId: team.id, actorType: 'team' }));
 
 /**
