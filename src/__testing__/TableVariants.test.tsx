@@ -7,14 +7,34 @@ import { TableCell } from '../base/TableCell';
 import { TableRow } from '../base/TableRow';
 import { createCustomTheme, SistentThemeProvider } from '../theme';
 
-const renderTable = (variant?: TableVariant, ref?: React.Ref<HTMLTableElement>) => {
+const renderTable = (
+  variant?: TableVariant,
+  ref?: React.Ref<HTMLTableElement>,
+  nested = false,
+  size?: 'small' | 'medium'
+) => {
   const { container } = render(
     <SistentThemeProvider>
-      <Table variant={variant} ref={ref}>
+      <Table variant={variant} ref={ref} size={size}>
         <TableBody>
-          {['first', 'second'].map((row) => (
+          {['first', 'second'].map((row, index) => (
             <TableRow key={row}>
-              <TableCell>a</TableCell>
+              <TableCell>
+                {nested && index === 0 ? (
+                  <Table>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell>inner first</TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell>inner second</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                ) : (
+                  'a'
+                )}
+              </TableCell>
               <TableCell>b</TableCell>
             </TableRow>
           ))}
@@ -24,8 +44,8 @@ const renderTable = (variant?: TableVariant, ref?: React.Ref<HTMLTableElement>) 
   );
   return {
     table: container.querySelector('table')!,
-    rows: container.querySelectorAll('tr'),
-    cells: container.querySelectorAll('td')
+    rows: container.querySelectorAll('table > tbody > tr'),
+    cells: container.querySelectorAll('table > tbody > tr > td')
   };
 };
 
@@ -41,16 +61,15 @@ const hasRulePadding = (element: Element, padding: string) =>
         element.matches(rule.selectorText)
     );
 
-const tableStyleRules = (table: HTMLTableElement) => {
-  const rootClass = Array.from(table.classList).find((className) => className.startsWith('css-'));
-  return Array.from(document.styleSheets)
+const styleRules = () =>
+  Array.from(document.styleSheets)
     .flatMap((sheet) => Array.from(sheet.cssRules))
-    .filter(
-      (rule): rule is CSSStyleRule =>
-        rule instanceof CSSStyleRule &&
-        Boolean(rootClass && rule.selectorText.includes(`.${rootClass}`))
-    );
-};
+    .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
+
+const matchingRule = (element: Element, property: string, value: string) =>
+  styleRules().some(
+    (rule) => rule.style.getPropertyValue(property) === value && element.matches(rule.selectorText)
+  );
 
 describe('Table variants', () => {
   it('does not forward variant to the DOM', () => {
@@ -64,33 +83,34 @@ describe('Table variants', () => {
   });
 
   it('shades even body rows with the theme hover color only when striped', () => {
-    const plain = renderTable();
-    const striped = renderTable('striped');
+    const striped = renderTable('striped', undefined, true);
     const hoverColor = createCustomTheme('light').palette.action.hover;
-    expect(
-      tableStyleRules(plain.table).some((rule) => rule.selectorText.includes(':nth-of-type('))
-    ).toBe(false);
-    const evenRowRule = tableStyleRules(striped.table).find((rule) =>
-      rule.selectorText.includes(':nth-of-type(even)')
-    );
-    expect(evenRowRule?.style.getPropertyValue('background-color')).toBe(hoverColor);
+    expect(matchingRule(striped.rows[1], 'background-color', hoverColor)).toBe(true);
+    expect(matchingRule(striped.rows[0], 'background-color', hoverColor)).toBe(false);
+    const innerRows = striped.table.querySelectorAll('table table > tbody > tr');
+    expect(matchingRule(innerRows[1], 'background-color', hoverColor)).toBe(false);
   });
 
-  it('draws a divider between bordered cells but not after the last one', () => {
-    const { table, cells } = renderTable('bordered');
+  it('scopes bordered cell dividers to the outer table', () => {
+    const { table, cells } = renderTable('bordered', undefined, true);
     const dividerColor = createCustomTheme('light').palette.icon.disabled;
     expect(getComputedStyle(table).borderTopWidth).toBe('1px');
-    expect(getComputedStyle(cells[0]).borderRightWidth).toBe('1px');
-    expect(
-      tableStyleRules(table).some(
-        (rule) => rule.style.getPropertyValue('border-right') === `1px solid ${dividerColor}`
-      )
-    ).toBe(true);
-    expect(getComputedStyle(cells[1]).borderRightWidth).not.toBe('1px');
+    expect(matchingRule(cells[0], 'border-right', `1px solid ${dividerColor}`)).toBe(true);
+    expect(matchingRule(cells[1], 'border-right', `1px solid ${dividerColor}`)).toBe(false);
+    const innerCell = table.querySelector('table table td')!;
+    expect(matchingRule(innerCell, 'border-right', `1px solid ${dividerColor}`)).toBe(false);
   });
 
-  it('applies tighter cell spacing only when compact', () => {
-    expect(hasRulePadding(renderTable().cells[0], '4px 8px')).toBe(false);
-    expect(hasRulePadding(renderTable('compact').cells[0], '4px 8px')).toBe(true);
+  it('scopes compact padding to outer cells and keeps the documented sizes', () => {
+    const ordinary = renderTable();
+    const compact = renderTable('compact', undefined, true);
+    const compactMedium = renderTable('compact', undefined, false, 'medium');
+    expect(ordinary.table.classList.contains('MuiTable-sizeMedium')).toBe(true);
+    expect(compact.table.classList.contains('MuiTable-sizeSmall')).toBe(true);
+    expect(compactMedium.table.classList.contains('MuiTable-sizeMedium')).toBe(true);
+    expect(hasRulePadding(ordinary.cells[0], '4px 8px')).toBe(false);
+    expect(hasRulePadding(compact.cells[0], '4px 8px')).toBe(true);
+    const innerCell = compact.table.querySelector('table table td')!;
+    expect(hasRulePadding(innerCell, '4px 8px')).toBe(false);
   });
 });
