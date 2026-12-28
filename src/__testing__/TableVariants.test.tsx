@@ -5,7 +5,7 @@ import { Table, type TableVariant } from '../base/Table';
 import { TableBody } from '../base/TableBody';
 import { TableCell } from '../base/TableCell';
 import { TableRow } from '../base/TableRow';
-import { SistentThemeProvider } from '../theme';
+import { createCustomTheme, SistentThemeProvider } from '../theme';
 
 const renderTable = (variant?: TableVariant, ref?: React.Ref<HTMLTableElement>) => {
   const { container } = render(
@@ -41,6 +41,17 @@ const hasRulePadding = (element: Element, padding: string) =>
         element.matches(rule.selectorText)
     );
 
+const ruleBackgroundColor = (element: Element) =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find(
+      (rule) =>
+        rule instanceof CSSStyleRule &&
+        rule.style.backgroundColor &&
+        document.querySelectorAll(rule.selectorText).length > 0 &&
+        Array.from(document.querySelectorAll(rule.selectorText)).includes(element)
+    );
+
 describe('Table variants', () => {
   it('does not forward variant to the DOM', () => {
     expect(renderTable('bordered').table.hasAttribute('variant')).toBe(false);
@@ -52,12 +63,15 @@ describe('Table variants', () => {
     expect(ref.current).toBe(table);
   });
 
-  it('shades the second row only when striped', () => {
+  it('shades even body rows with the theme hover color only when striped', () => {
     const plain = renderTable();
     const striped = renderTable('striped');
-    const shade = (row: Element) => getComputedStyle(row).backgroundColor;
-    expect(shade(plain.rows[1])).toBe(shade(plain.rows[0]));
-    expect(shade(striped.rows[1])).not.toBe(shade(striped.rows[0]));
+    const hoverColor = createCustomTheme('light').palette.action.hover;
+    const backgroundRule = (row: Element) => ruleBackgroundColor(row) as CSSStyleRule | undefined;
+    expect(backgroundRule(plain.rows[0])).toBeUndefined();
+    expect(backgroundRule(plain.rows[1])).toBeUndefined();
+    expect(backgroundRule(striped.rows[0])).toBeUndefined();
+    expect(backgroundRule(striped.rows[1])?.style.backgroundColor).toBe(hoverColor);
   });
 
   it('draws a divider between bordered cells but not after the last one', () => {
