@@ -7,59 +7,68 @@ import { TableCell } from '../base/TableCell';
 import { TableRow } from '../base/TableRow';
 import { SistentThemeProvider } from '../theme';
 
-const renderTable = (variant?: TableVariant, size?: 'small' | 'medium') =>
-  render(
+const renderTable = (variant?: TableVariant, ref?: React.Ref<HTMLTableElement>) => {
+  const { container } = render(
     <SistentThemeProvider>
-      <Table variant={variant} size={size}>
+      <Table variant={variant} ref={ref}>
         <TableBody>
-          <TableRow>
-            <TableCell>a</TableCell>
-          </TableRow>
+          {['first', 'second'].map((row) => (
+            <TableRow key={row}>
+              <TableCell>a</TableCell>
+              <TableCell>b</TableCell>
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </SistentThemeProvider>
   );
+  return {
+    table: container.querySelector('table')!,
+    rows: container.querySelectorAll('tr'),
+    cells: container.querySelectorAll('td')
+  };
+};
 
-// Emotion may insert rules through the CSSOM, which leaves <style> text empty.
-const css = () =>
+// jsdom does not rank selectors by specificity, so getComputedStyle reports the
+// wrong padding here. Ask which rules apply to the element instead.
+const hasRulePadding = (element: Element, padding: string) =>
   Array.from(document.styleSheets)
     .flatMap((sheet) => Array.from(sheet.cssRules))
-    .map((rule) => rule.cssText.replace(/\s+/g, ''))
-    .join('');
+    .some(
+      (rule) =>
+        rule instanceof CSSStyleRule &&
+        rule.style.padding === padding &&
+        element.matches(rule.selectorText)
+    );
 
 describe('Table variants', () => {
   it('does not forward variant to the DOM', () => {
-    const { container } = renderTable('bordered');
-    expect(container.querySelector('table')?.hasAttribute('variant')).toBe(false);
+    expect(renderTable('bordered').table.hasAttribute('variant')).toBe(false);
   });
 
   it('forwards the ref to the table element', () => {
     const ref = React.createRef<HTMLTableElement>();
-    render(
-      <SistentThemeProvider>
-        <Table ref={ref} />
-      </SistentThemeProvider>
-    );
-    expect(ref.current?.tagName).toBe('TABLE');
+    const { table } = renderTable(undefined, ref);
+    expect(ref.current).toBe(table);
   });
 
-  it('adds stripes only for striped', () => {
-    renderTable();
-    expect(css()).not.toContain('nth-of-type(even)');
-    renderTable('striped');
-    expect(css()).toContain('nth-of-type(even)');
+  it('shades the second row only when striped', () => {
+    const plain = renderTable();
+    const striped = renderTable('striped');
+    const shade = (row: Element) => getComputedStyle(row).backgroundColor;
+    expect(shade(plain.rows[1])).toBe(shade(plain.rows[0]));
+    expect(shade(striped.rows[1])).not.toBe(shade(striped.rows[0]));
   });
 
-  it('adds vertical borders for bordered', () => {
-    renderTable('bordered');
-    expect(css()).toContain('border-right:1pxsolid');
+  it('draws a divider between bordered cells but not after the last one', () => {
+    const { table, cells } = renderTable('bordered');
+    expect(getComputedStyle(table).borderTopWidth).toBe('1px');
+    expect(getComputedStyle(cells[0]).borderRightWidth).toBe('1px');
+    expect(getComputedStyle(cells[1]).borderRightWidth).not.toBe('1px');
   });
 
-  it('defaults compact to small cells and respects an explicit size', () => {
-    const compact = renderTable('compact');
-    expect(compact.container.querySelector('td')?.className).toContain('sizeSmall');
-    compact.unmount();
-    const medium = renderTable('compact', 'medium');
-    expect(medium.container.querySelector('td')?.className).toContain('sizeMedium');
+  it('applies tighter cell spacing only when compact', () => {
+    expect(hasRulePadding(renderTable().cells[0], '4px 8px')).toBe(false);
+    expect(hasRulePadding(renderTable('compact').cells[0], '4px 8px')).toBe(true);
   });
 });
