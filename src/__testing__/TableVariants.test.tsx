@@ -41,16 +41,15 @@ const hasRulePadding = (element: Element, padding: string) =>
         element.matches(rule.selectorText)
     );
 
-const ruleBackgroundColor = (element: Element) =>
-  Array.from(document.styleSheets)
+const tableStyleRules = (table: HTMLTableElement) => {
+  const rootClass = Array.from(table.classList).find((className) => className.startsWith('css-'));
+  return Array.from(document.styleSheets)
     .flatMap((sheet) => Array.from(sheet.cssRules))
-    .find(
-      (rule) =>
-        rule instanceof CSSStyleRule &&
-        rule.style.backgroundColor &&
-        document.querySelectorAll(rule.selectorText).length > 0 &&
-        Array.from(document.querySelectorAll(rule.selectorText)).includes(element)
+    .filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule && Boolean(rootClass && rule.selectorText.includes(`.${rootClass}`))
     );
+};
 
 describe('Table variants', () => {
   it('does not forward variant to the DOM', () => {
@@ -67,17 +66,23 @@ describe('Table variants', () => {
     const plain = renderTable();
     const striped = renderTable('striped');
     const hoverColor = createCustomTheme('light').palette.action.hover;
-    const backgroundRule = (row: Element) => ruleBackgroundColor(row) as CSSStyleRule | undefined;
-    expect(backgroundRule(plain.rows[0])).toBeUndefined();
-    expect(backgroundRule(plain.rows[1])).toBeUndefined();
-    expect(backgroundRule(striped.rows[0])).toBeUndefined();
-    expect(backgroundRule(striped.rows[1])?.style.backgroundColor).toBe(hoverColor);
+    expect(tableStyleRules(plain.table).some((rule) => rule.selectorText.includes(':nth-of-type('))).toBe(false);
+    const evenRowRule = tableStyleRules(striped.table).find((rule) =>
+      rule.selectorText.includes(':nth-of-type(even)')
+    );
+    expect(evenRowRule?.style.getPropertyValue('background-color')).toBe(hoverColor);
   });
 
   it('draws a divider between bordered cells but not after the last one', () => {
     const { table, cells } = renderTable('bordered');
+    const dividerColor = createCustomTheme('light').palette.icon.disabled;
     expect(getComputedStyle(table).borderTopWidth).toBe('1px');
     expect(getComputedStyle(cells[0]).borderRightWidth).toBe('1px');
+    expect(
+      tableStyleRules(table).some(
+        (rule) => rule.style.getPropertyValue('border-right') === `1px solid ${dividerColor}`
+      )
+    ).toBe(true);
     expect(getComputedStyle(cells[1]).borderRightWidth).not.toBe('1px');
   });
 
