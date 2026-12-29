@@ -209,4 +209,115 @@ describe('UniversalFilter', () => {
       endDate: new Date('2024-01-15T00:00:00.000Z')
     });
   });
+
+  it('commits the displayed fallback option on Apply when showAllOption is false', () => {
+    const setSelectedFilters = jest.fn();
+    const handleApplyFilter = jest.fn();
+
+    renderWithTheme(
+      <UniversalFilter
+        filters={{
+          status: {
+            name: 'Status',
+            options: [
+              { label: 'Enabled', value: 'enabled' },
+              { label: 'Disabled', value: 'disabled' }
+            ]
+          },
+          role: {
+            name: 'Role',
+            options: [
+              { label: 'Admin', value: 'admin' },
+              { label: 'Viewer', value: 'viewer' }
+            ]
+          }
+        }}
+        selectedFilters={{ status: 'All' }}
+        setSelectedFilters={setSelectedFilters}
+        handleApplyFilter={handleApplyFilter}
+        showAllOption={false}
+        variant="outlined"
+        id="users-filter"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+
+    const statusSelect = screen.getByTestId('universal-filter-select-status') as HTMLSelectElement;
+    const roleSelect = screen.getByTestId('universal-filter-select-role') as HTMLSelectElement;
+
+    expect(statusSelect.value).toBe('enabled');
+    expect(roleSelect.value).toBe('admin');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(setSelectedFilters).toHaveBeenCalledWith({ status: 'enabled', role: 'admin' });
+    expect(handleApplyFilter).toHaveBeenCalledWith({ status: 'enabled', role: 'admin' });
+  });
+
+  it('replaces a stale out-of-range filter value with the displayed fallback option on Apply', () => {
+    const setSelectedFilters = jest.fn();
+    const handleApplyFilter = jest.fn();
+
+    renderWithTheme(
+      <UniversalFilter
+        filters={{
+          kind: {
+            name: 'Kind',
+            options: [
+              { label: 'Pod', value: 'Pod' },
+              { label: 'Service', value: 'Service' }
+            ]
+          }
+        }}
+        selectedFilters={{ kind: 'DeletedCustomResource' }}
+        setSelectedFilters={setSelectedFilters}
+        handleApplyFilter={handleApplyFilter}
+        variant="outlined"
+        id="resources-filter"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+
+    const kindSelect = screen.getByTestId('universal-filter-select-kind') as HTMLSelectElement;
+    expect(kindSelect.value).toBe('Pod');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(setSelectedFilters).toHaveBeenCalledWith({ kind: 'Pod' });
+    expect(handleApplyFilter).toHaveBeenCalledWith({ kind: 'Pod' });
+  });
+
+  it('omits an empty filter column on Apply when showAllOption is false and options are empty', () => {
+    const setSelectedFilters = jest.fn();
+    const handleApplyFilter = jest.fn();
+
+    renderWithTheme(
+      <UniversalFilter
+        filters={{
+          emptyCol: {
+            name: 'Empty',
+            options: []
+          }
+        }}
+        selectedFilters={{ emptyCol: 'All' }}
+        setSelectedFilters={setSelectedFilters}
+        handleApplyFilter={handleApplyFilter}
+        showAllOption={false}
+        variant="outlined"
+        id="empty-filter"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+
+    const emptySelect = screen.getByTestId('universal-filter-select-emptyCol') as HTMLSelectElement;
+    expect(emptySelect.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(setSelectedFilters).toHaveBeenCalledWith({});
+    expect(handleApplyFilter).toHaveBeenCalledWith({});
+  });
 });
