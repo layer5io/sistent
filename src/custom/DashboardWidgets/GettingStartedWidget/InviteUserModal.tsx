@@ -338,7 +338,9 @@ export default function UserInviteModal({
                 </Select>
               </FormControl>
 
+              {/* Remounting drops the previous organization's options and late responses. */}
               <TeamSearchField
+                key={organization.id}
                 label={'Team(s)'}
                 teamsData={teams}
                 setTeamsData={setTeams}

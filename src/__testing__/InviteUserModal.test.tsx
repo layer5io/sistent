@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import UserInviteModal from '../custom/DashboardWidgets/GettingStartedWidget/InviteUserModal';
 import { SistentThemeProvider } from '../theme';
 
@@ -10,10 +10,18 @@ const orgs = {
 };
 const orgRoles = { roles: [{ roleName: 'user' }] };
 
-const renderModal = () => {
+type TeamsResponse = { teams: { id: string; name: string }[] };
+
+const teamsOf = (orgId: string): TeamsResponse => ({
+  teams: [{ id: `team-${orgId}`, name: `Team of ${orgId}` }]
+});
+
+const renderModal = (
+  loadTeams = (orgId: string): Promise<TeamsResponse> => Promise.resolve(teamsOf(orgId))
+) => {
   const userInvite = jest.fn(() => ({ unwrap: () => Promise.resolve({}) }));
   const getTeams = jest.fn(({ orgId }: { orgId: string }) => ({
-    unwrap: () => Promise.resolve({ teams: [{ id: `team-${orgId}`, name: `Team of ${orgId}` }] })
+    unwrap: () => loadTeams(orgId)
   }));
   const notificationHandlers = { handleSuccess: jest.fn(), handleError: jest.fn() };
 
@@ -34,13 +42,16 @@ const renderModal = () => {
       />
     </SistentThemeProvider>
   );
-  return { userInvite };
+  return { userInvite, getTeams };
 };
 
 const chooseOrg = async (name: string) => {
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Organization' }));
   fireEvent.click(await screen.findByRole('option', { name }));
 };
+
+const openTeams = () =>
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Team(s)' }), { key: 'ArrowDown' });
 
 const addTeam = async (name: string) => {
   fireEvent.change(screen.getByLabelText('Team(s)'), { target: { value: 'Team' } });
@@ -49,7 +60,10 @@ const addTeam = async (name: string) => {
 };
 
 describe('UserInviteModal teams', () => {
-  it.each(['Org B', 'None'])('clears the selected teams when switching to %s', async (nextOrg) => {
+  it.each([
+    ['Org B', 'org-b'],
+    ['None', 'none']
+  ])('clears the selected teams when switching to %s', async (nextOrg, nextOrgId) => {
     const { userInvite } = renderModal();
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'new@example.com' } });
     await chooseOrg('Org A');
@@ -61,7 +75,10 @@ describe('UserInviteModal teams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send Invite' }));
     await waitFor(() => expect(userInvite).toHaveBeenCalledTimes(1));
     expect(userInvite).toHaveBeenCalledWith(
-      expect.objectContaining({ body: expect.objectContaining({ teams: [] }) })
+      expect.objectContaining({
+        orgId: nextOrgId,
+        body: expect.objectContaining({ org_name: nextOrg, teams: [] })
+      })
     );
   });
 
@@ -72,6 +89,35 @@ describe('UserInviteModal teams', () => {
 
     await chooseOrg('Org A');
     expect(screen.queryByText('Team of org-a')).not.toBeNull();
+  });
+
+  it('stops offering the previous organization teams while the new ones load', async () => {
+    renderModal((orgId) =>
+      orgId === 'org-a' ? Promise.resolve(teamsOf(orgId)) : new Promise(() => {})
+    );
+    await chooseOrg('Org A');
+    openTeams();
+    await screen.findByRole('option', { name: 'Team of org-a' }, { timeout: 2000 });
+
+    await chooseOrg('Org B');
+    openTeams();
+    expect(screen.queryByRole('option', { name: 'Team of org-a' })).toBeNull();
+  });
+
+  it('ignores teams that arrive after switching to another organization', async () => {
+    let sendOrgATeams: (response: TeamsResponse) => void = () => {};
+    const { getTeams } = renderModal((orgId) =>
+      orgId === 'org-a'
+        ? new Promise((resolve) => (sendOrgATeams = resolve))
+        : new Promise(() => {})
+    );
+    await chooseOrg('Org A');
+    await waitFor(() => expect(getTeams).toHaveBeenCalledTimes(1));
+
+    await chooseOrg('Org B');
+    await act(async () => sendOrgATeams(teamsOf('org-a')));
+    openTeams();
+    expect(screen.queryByRole('option', { name: 'Team of org-a' })).toBeNull();
   });
 
   it('sends the teams picked for the chosen organization', async () => {
