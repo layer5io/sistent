@@ -19,11 +19,11 @@ const ROW = '& > * > .MuiTableRow-root';
 const CELL = `${ROW} > .MuiTableCell-root`;
 
 const variantStyles = (theme: Theme, variant: TableVariant) => {
-  // Same colour the theme uses for the horizontal cell borders.
-  const border = `1px solid ${theme.palette.icon.disabled}`;
-
   switch (variant) {
-    case 'bordered':
+    case 'bordered': {
+      // Same colour the theme uses for the horizontal cell borders.
+      const border = `1px solid ${theme.palette.icon.disabled}`;
+
       return {
         border,
         [CELL]: { borderRight: border },
@@ -33,6 +33,7 @@ const variantStyles = (theme: Theme, variant: TableVariant) => {
           borderBottom: 0
         }
       };
+    }
     case 'striped':
       return {
         '& > .MuiTableBody-root > .MuiTableRow-root:nth-of-type(even):not(.Mui-selected)': {

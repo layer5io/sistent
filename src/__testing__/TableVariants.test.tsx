@@ -110,4 +110,10 @@ describe('Table variants', () => {
     expect(cellClass({ variant: 'compact' })).toContain('MuiTableCell-sizeSmall');
     expect(cellClass({ variant: 'compact', size: 'medium' })).toContain('MuiTableCell-sizeMedium');
   });
+
+  it('renders non-bordered variants without a Sistent theme', () => {
+    (['default', 'striped', 'compact'] as const).forEach((variant) => {
+      expect(() => render(<Table variant={variant} />)).not.toThrow();
+    });
+  });
 });
