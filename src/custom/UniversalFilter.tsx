@@ -34,7 +34,8 @@ const resolveSelectValue = (
 ): string | undefined => {
   const candidate = rawValue ?? 'All';
   const isValidValue =
-    candidate === 'All' ? showAllOption : options.some((option) => option.value === candidate);
+    options.some((option) => option.value === candidate) ||
+    (candidate === 'All' && showAllOption);
   if (isValidValue) {
     return candidate;
   }
