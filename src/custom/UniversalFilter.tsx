@@ -127,8 +127,11 @@ function UniversalFilter({
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const activeFilterCount = Object.values(selectedFilters ?? {}).filter(
-    (value) => value && value !== 'All'
+  const activeFilterCount = Object.entries(selectedFilters ?? {}).filter(
+    ([filterColumn, value]) =>
+      value === ''
+        ? filters[filterColumn]?.options.some((option) => option.value === '')
+        : Boolean(value) && value !== 'All'
   ).length;
 
   // Track the serialized value rather than the object reference so a parent that
