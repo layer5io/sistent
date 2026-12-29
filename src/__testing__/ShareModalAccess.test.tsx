@@ -154,6 +154,55 @@ describe('ShareModal access', () => {
     expect(sentPayload(props).revokeAccess).toEqual([{ actorId: platform.id, actorType: 'team' }]);
   });
 
+  describe('with several designs selected', () => {
+    const selectedResource = [design, otherDesign];
+    const calls = (props: ShareModalProps) =>
+      (props.resourceAccessMutator as jest.Mock).mock.calls.map(([arg]) => [
+        arg.resourceId,
+        arg.resourceAccessMappingPayload.revokeAccess
+      ]);
+
+    it.each([
+      ['a team', 'Remove access for Platform', { actorId: platform.id, actorType: 'team' }],
+      ['a person', 'delete', { actorId: jane.id, actorType: 'user' }]
+    ])('removes %s from every design', async (_name, button, actor) => {
+      const props = await renderModal({ selectedResource, teamSharing: teamSharing([platform]) });
+
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+
+      await waitFor(() =>
+        expect(props.notify).toHaveBeenCalledWith(
+          expect.objectContaining({ event_type: 'success' })
+        )
+      );
+      expect(calls(props)).toEqual([
+        [design.id, [actor]],
+        [otherDesign.id, [actor]]
+      ]);
+    });
+
+    it('reports a partial failure and keeps the team listed', async () => {
+      const teams = teamSharing([platform]);
+      const props = await renderModal({
+        selectedResource,
+        teamSharing: teams,
+        resourceAccessMutator: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce(REFUSED)
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove access for Platform' }));
+
+      await waitFor(() =>
+        expect(props.notify).toHaveBeenCalledWith({
+          message:
+            'An error occurred. Platform may still have access to some designs. Only the owner may share this design',
+          event_type: 'error'
+        })
+      );
+      expect(props.notify).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('Platform')).not.toBeNull();
+    });
+  });
+
   describe('with an empty selection', () => {
     it('does not share with a team', async () => {
       const props = await renderModal({ selectedResource: [], teamSharing: teamSharing() });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import TeamSearchField, {
   Team
@@ -103,6 +103,39 @@ describe('TeamSearchField', () => {
     listbox = screen.getByRole('listbox');
     expect(within(listbox).queryByText('Beta Team')).not.toBeNull();
     expect(within(listbox).queryByText('Alpha Team')).toBeNull();
+  });
+
+  it('drops suggestions that arrive after the organization changed', async () => {
+    let answerFirst!: (value: { teams: Team[] }) => void;
+    const getTeams = jest.fn(({ orgId }: { orgId: string }) => ({
+      unwrap: () =>
+        orgId === 'first-org'
+          ? new Promise<{ teams: Team[] }>((resolve) => (answerFirst = resolve))
+          : Promise.resolve({ teams: [mockTeams[1]] })
+    }));
+    const query = [getTeams];
+    const handlers = { handleError: jest.fn() };
+    const field = (orgID: string) => (
+      <SistentThemeProvider>
+        <TeamSearchField
+          teamsData={[]}
+          setTeamsData={jest.fn()}
+          orgID={orgID}
+          useLazyGetTeamsQuery={() => query}
+          useNotificationHandlers={() => handlers}
+        />
+      </SistentThemeProvider>
+    );
+    const { rerender } = render(field('first-org'));
+    await waitFor(() => expect(getTeams).toHaveBeenCalledTimes(1));
+
+    rerender(field('second-org'));
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    await screen.findByText('Beta Team');
+    await act(async () => answerFirst({ teams: [mockTeams[0]] }));
+
+    expect(screen.queryByText('Beta Team')).not.toBeNull();
+    expect(screen.queryByText('Alpha Team')).toBeNull();
   });
 
   it("reports the server's reason when the team search is refused", async () => {

@@ -494,27 +494,36 @@ const ShareModal: React.FC<ShareModalProps> = ({
       return { error: 'no resource selected' };
     }
 
-    const response = await resourceAccessMutator({
-      resourceType,
-      resourceId: !Array.isArray(selectedResource) ? selectedResource.id : selectedResource[0].id,
-      resourceAccessMappingPayload: revokePayload
-    });
+    const isBulk = Array.isArray(selectedResource);
+    const responses = await Promise.all(
+      resources.map((resource) =>
+        resourceAccessMutator({
+          resourceType,
+          resourceId: resource.id,
+          resourceAccessMappingPayload: revokePayload
+        })
+      )
+    );
+    const failure = responses.find((response) => response?.error);
 
-    if (!response?.error) {
+    if (!failure) {
       notify({
-        message: `Access to ${dataName} revoked for ${revokees.join(', ')}`,
+        message: `Access to ${dataName}${isBulk ? 's' : ''} revoked for ${revokees.join(', ')}`,
         event_type: 'success'
       });
-    }
-
-    if (response?.error) {
+    } else {
       notify({
-        message: withDetail(`Failed to revoke access to ${dataName}`, response.error),
+        message: withDetail(
+          isBulk
+            ? `An error occurred. ${revokees.join(', ')} may still have access to some ${dataName}s`
+            : `Failed to revoke access to ${dataName}`,
+          failure.error
+        ),
         event_type: 'error'
       });
     }
 
-    return { error: failureText(response) };
+    return { error: failureText(failure) };
   };
 
   const handleDelete = async (actor: User) => handleRevokeAccess([actor]);
@@ -647,7 +656,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
   useEffect(() => setEditorsMayShare(editorsCanShare), [editorsCanShare, singleResourceId]);
 
   // Teams picked for one selection must not be shared with the next.
-  useEffect(() => setTeamsToShareWith([]), [selectionKey]);
+  useEffect(() => setTeamsToShareWith([]), [selectionKey, teamSharing?.orgID]);
 
   const useTeamSearchNotifications = useCallback(
     () => ({ handleError: handleTeamSearchError }),

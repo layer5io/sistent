@@ -2,7 +2,7 @@
 import { Autocomplete, Box, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import debounce from 'lodash/debounce.js';
-import React, { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react';
+import React, { Dispatch, SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import { Chip, CircularProgress, TextField, Tooltip } from '../../../base';
 import { iconSmall } from '../../../constants/iconsSizes';
 import { CloseIcon } from '../../../icons';
@@ -84,6 +84,10 @@ const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
   const [getTeams] = useLazyGetTeamsQuery();
   const { handleError } = useNotificationHandlers();
 
+  // An answer for a previous organization must not land on the current one.
+  const currentOrgID = useRef(orgID);
+  currentOrgID.current = orgID;
+
   const fetchSuggestions = useMemo(
     () =>
       debounce((searchValue: string) => {
@@ -93,10 +97,12 @@ const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
         getTeams({ orgId: orgID, search: searchValue }, true)
           .unwrap()
           .then((response: any) => {
+            if (currentOrgID.current !== orgID) return;
             setOptions(Array.isArray(response?.teams) ? response.teams : []);
             setIsLoading(false);
           })
           .catch((err: any) => {
+            if (currentOrgID.current !== orgID) return;
             handleError(getResourceAccessErrorText(err));
             setIsLoading(false);
           });
@@ -135,6 +141,11 @@ const TeamSearchField: React.FC<TeamSearchFieldProps> = ({
       ),
     [options, teamsData, excludedTeams]
   );
+
+  useEffect(() => {
+    setOptions([]);
+    setIsLoading(false);
+  }, [orgID]);
 
   useEffect(() => {
     fetchSuggestions('');
