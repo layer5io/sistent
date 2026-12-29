@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { render } from '@testing-library/react';
 import React from 'react';
 import { Table, type TableProps } from '../base/Table';
@@ -115,5 +116,24 @@ describe('Table variants', () => {
     (['default', 'striped', 'compact'] as const).forEach((variant) => {
       expect(() => render(<Table variant={variant} />)).not.toThrow();
     });
+  });
+
+  it("keeps a theme's default table size unless compact or size says otherwise", () => {
+    const theme = createTheme({ components: { MuiTable: { defaultProps: { size: 'small' } } } });
+    const cellClass = (props: TableProps) =>
+      render(
+        <ThemeProvider theme={theme}>
+          <Table {...props}>
+            <TableBody>
+              <TableRow>
+                <TableCell>a</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </ThemeProvider>
+      ).container.querySelector('td')!.className;
+
+    expect(cellClass({})).toContain('MuiTableCell-sizeSmall');
+    expect(cellClass({ size: 'medium' })).toContain('MuiTableCell-sizeMedium');
   });
 });

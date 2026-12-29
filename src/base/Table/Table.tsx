@@ -4,7 +4,10 @@ import React from 'react';
 
 export type TableVariant = 'default' | 'bordered' | 'striped' | 'compact';
 
-export interface TableProps extends MuiTableProps {
+export type TableProps<
+  RootComponent extends React.ElementType = 'table',
+  AdditionalProps = object
+> = MuiTableProps<RootComponent, AdditionalProps> & {
   /**
    * Visual style of the table: `default` leaves the existing styles unchanged,
    * `bordered` adds cell dividers, `striped` shades even body rows with the
@@ -12,7 +15,7 @@ export interface TableProps extends MuiTableProps {
    * defaults the table size to small. Defaults to `default`.
    */
   variant?: TableVariant;
-}
+};
 
 // Child selectors keep a variant from leaking into tables nested inside a cell.
 const ROW = '& > * > .MuiTableRow-root';
@@ -69,7 +72,8 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(function Tab
       {...props}
       ref={ref}
       variant={variant}
-      size={size ?? (variant === 'compact' ? 'small' : 'medium')}
+      // Left unset outside compact so a theme's MuiTable default size still applies.
+      size={size ?? (variant === 'compact' ? 'small' : undefined)}
     />
   );
 });
