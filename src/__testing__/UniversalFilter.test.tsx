@@ -381,6 +381,8 @@ describe('UniversalFilter', () => {
     expect((screen.getByTestId('universal-filter-select-status') as HTMLSelectElement).value).toBe(
       'All'
     );
+    expect(screen.getByTestId('filter-badge').getAttribute('data-content')).toBe('1');
+    expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
@@ -418,25 +420,63 @@ describe('UniversalFilter', () => {
     expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('false');
   });
 
+  it('does not count an unconfigured empty-string value or synthetic All in the Filter badge', () => {
+    renderWithTheme(
+      <UniversalFilter
+        filters={{
+          status: {
+            name: 'Status',
+            options: [{ label: 'Enabled', value: 'enabled' }]
+          },
+          role: {
+            name: 'Role',
+            options: [{ label: 'Admin', value: 'admin' }]
+          }
+        }}
+        selectedFilters={{ status: '', role: 'All' }}
+        setSelectedFilters={jest.fn()}
+        handleApplyFilter={jest.fn()}
+        variant="outlined"
+        id="users-filter"
+      />
+    );
+
+    expect(screen.getByTestId('filter-badge').getAttribute('data-content')).toBe('0');
+    expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('true');
+  });
+
   it('opens and applies filters when a JavaScript consumer passes null selectedFilters', () => {
     const setSelectedFilters = jest.fn();
     const handleApplyFilter = jest.fn();
 
     renderWithTheme(
       <UniversalFilter
-        filters={{}}
+        filters={{
+          status: {
+            name: 'Status',
+            options: [{ label: 'Enabled', value: 'enabled' }]
+          }
+        }}
         selectedFilters={null as any}
         setSelectedFilters={setSelectedFilters}
         handleApplyFilter={handleApplyFilter}
+        showAllOption={false}
         variant="outlined"
         id="users-filter"
       />
     );
 
+    expect(screen.getByTestId('filter-badge').getAttribute('data-content')).toBe('0');
+    expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('true');
+
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect((screen.getByTestId('universal-filter-select-status') as HTMLSelectElement).value).toBe(
+      'enabled'
+    );
+
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
-    expect(setSelectedFilters).toHaveBeenCalledWith({});
-    expect(handleApplyFilter).toHaveBeenCalledWith({});
+    expect(setSelectedFilters).toHaveBeenCalledWith({ status: 'enabled' });
+    expect(handleApplyFilter).toHaveBeenCalledWith({ status: 'enabled' });
   });
 });
