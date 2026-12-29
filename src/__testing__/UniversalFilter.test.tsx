@@ -320,4 +320,36 @@ describe('UniversalFilter', () => {
     expect(setSelectedFilters).toHaveBeenCalledWith({});
     expect(handleApplyFilter).toHaveBeenCalledWith({});
   });
+
+  it('commits an explicit empty-string option when showAllOption is false', () => {
+    const setSelectedFilters = jest.fn();
+    const handleApplyFilter = jest.fn();
+
+    renderWithTheme(
+      <UniversalFilter
+        filters={{
+          status: {
+            name: 'Status',
+            options: [{ label: 'None', value: '' }]
+          }
+        }}
+        selectedFilters={{}}
+        setSelectedFilters={setSelectedFilters}
+        handleApplyFilter={handleApplyFilter}
+        showAllOption={false}
+        variant="outlined"
+        id="users-filter"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+
+    const statusSelect = screen.getByTestId('universal-filter-select-status') as HTMLSelectElement;
+    expect(statusSelect.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(setSelectedFilters).toHaveBeenCalledWith({ status: '' });
+    expect(handleApplyFilter).toHaveBeenCalledWith({ status: '' });
+  });
 });

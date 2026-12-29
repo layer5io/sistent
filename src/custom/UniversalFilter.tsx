@@ -31,14 +31,14 @@ const resolveSelectValue = (
   rawValue: string | undefined,
   options: FilterColumn['options'],
   showAllOption: boolean
-): string => {
+): string | undefined => {
   const candidate = rawValue ?? 'All';
   const isValidValue =
     candidate === 'All' ? showAllOption : options.some((option) => option.value === candidate);
   if (isValidValue) {
     return candidate;
   }
-  return options[0]?.value ?? (showAllOption ? 'All' : '');
+  return options[0]?.value ?? (showAllOption ? 'All' : undefined);
 };
 
 export interface DateRange {
@@ -190,7 +190,7 @@ function UniversalFilter({
         filters[filterColumn].options,
         showAllOption
       );
-      if (resolvedValue !== '') {
+      if (resolvedValue !== undefined) {
         appliedFilters[filterColumn] = resolvedValue;
       } else {
         delete appliedFilters[filterColumn];
@@ -229,7 +229,7 @@ function UniversalFilter({
             <Select
               data-testid={`${testId}-select-${filterColumn}`}
               key={filterColumn}
-              value={selectValue}
+              value={selectValue ?? ''}
               variant={variant}
               onChange={(e: SelectChangeEvent<unknown>) =>
                 handleFilterChange(e as React.ChangeEvent<{ value: string }>, filterColumn)
