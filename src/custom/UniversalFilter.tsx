@@ -213,7 +213,11 @@ function UniversalFilter({
         const options = filters[filterColumn].options;
         // When the "All" option is hidden or a stored value is stale, fall back to the
         // first available option so the Select and Apply stay in sync.
-        const selectValue = resolveSelectValue(draftFilters[filterColumn], options, showAllOption);
+        const selectValue = resolveSelectValue(
+          draftFilters[filterColumn],
+          options,
+          showAllOption
+        );
         return (
           <div
             key={filterColumn}
