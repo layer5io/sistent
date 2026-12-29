@@ -128,13 +128,16 @@ function UniversalFilter({
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const activeFilterCount = Object.entries(selectedFilters ?? {}).filter(
     ([filterColumn, value]) => {
+      const configuredOptions =
+        filters != null && Object.prototype.hasOwnProperty.call(filters, filterColumn)
+          ? filters[filterColumn]?.options
+          : undefined;
       if (value === '') {
-        return Boolean(filters[filterColumn]?.options.some((option) => option.value === ''));
+        return Boolean(configuredOptions?.some((option) => option.value === ''));
       }
       if (value === 'All') {
         return (
-          !showAllOption &&
-          Boolean(filters[filterColumn]?.options.some((option) => option.value === 'All'))
+          !showAllOption && Boolean(configuredOptions?.some((option) => option.value === 'All'))
         );
       }
       return Boolean(value);

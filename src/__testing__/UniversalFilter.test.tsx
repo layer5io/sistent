@@ -445,6 +445,39 @@ describe('UniversalFilter', () => {
     expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('true');
   });
 
+  it('ignores retained unconfigured keys colliding with Object.prototype in the Filter badge', () => {
+    const { rerender } = renderWithTheme(
+      <UniversalFilter
+        filters={{}}
+        selectedFilters={{ constructor: '' }}
+        setSelectedFilters={jest.fn()}
+        handleApplyFilter={jest.fn()}
+        variant="outlined"
+        id="users-filter"
+      />
+    );
+
+    expect(screen.getByTestId('filter-badge').getAttribute('data-content')).toBe('0');
+    expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('true');
+
+    rerender(
+      <SistentThemeProvider>
+        <UniversalFilter
+          filters={{}}
+          selectedFilters={{ constructor: 'All' }}
+          setSelectedFilters={jest.fn()}
+          handleApplyFilter={jest.fn()}
+          showAllOption={false}
+          variant="outlined"
+          id="users-filter"
+        />
+      </SistentThemeProvider>
+    );
+
+    expect(screen.getByTestId('filter-badge').getAttribute('data-content')).toBe('0');
+    expect(screen.getByTestId('filter-badge').getAttribute('data-invisible')).toBe('true');
+  });
+
   it('opens and applies filters when a JavaScript consumer passes null selectedFilters', () => {
     const setSelectedFilters = jest.fn();
     const handleApplyFilter = jest.fn();
