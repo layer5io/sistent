@@ -5,8 +5,6 @@ area/docs:
 area/site:
   - "site/**/*"  
 component/components:
-  - "/src/custom/**/*"
+  - "src/custom/**/*"
 component/icons:
-  - "/src/icons/**/*"
-framework/storyboard:
-  - "packages/design-system/**/*"
+  - "src/icons/**/*"
