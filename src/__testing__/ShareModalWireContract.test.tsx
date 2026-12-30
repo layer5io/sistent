@@ -196,4 +196,48 @@ describe('ShareModal resource-access wire contract', () => {
     );
     expect(resourceAccessMutator).not.toHaveBeenCalled();
   });
+
+  // The host callback contract and issue #1789 define the oracle: preserve a
+  // human-readable reason, report failure once, and leave visibility unchanged.
+  it.each([
+    ['a string', { error: 'visibility rejected' }, 'visibility rejected'],
+    ['a nested RTK error', { error: { error: 'permission denied' } }, 'permission denied'],
+    ['an error without detail', { error: { status: 500 } }, '']
+  ])('reports %s without changing visibility', async (_label, response, detail) => {
+    const handleUpdateVisibility = jest.fn().mockResolvedValue(response);
+    const { props } = renderShareModal({ handleUpdateVisibility });
+
+    fireEvent.mouseDown(document.getElementById('share-menu')!);
+    fireEvent.click(screen.getByRole('option', { name: 'Public' }));
+
+    await waitFor(() =>
+      expect(props.notify).toHaveBeenCalledWith({
+        message: detail ? `Failed to update visibility. ${detail}` : 'Failed to update visibility.',
+        event_type: 'error'
+      })
+    );
+    expect(props.notify).toHaveBeenCalledTimes(1);
+    expect(handleUpdateVisibility).toHaveBeenCalledWith('public');
+    expect(document.getElementById('share-menu')!.textContent).toBe('Private');
+    expect(document.getElementById('share-menu')!.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('updates visibility and notifies success when the callback returns an empty error', async () => {
+    const handleUpdateVisibility = jest.fn().mockResolvedValue({ error: '' });
+    const { props } = renderShareModal({ handleUpdateVisibility });
+
+    fireEvent.mouseDown(document.getElementById('share-menu')!);
+    fireEvent.click(screen.getByRole('option', { name: 'Public' }));
+
+    await waitFor(() =>
+      expect(props.notify).toHaveBeenCalledWith({
+        message: "Design 'My Design' is now public",
+        event_type: 'success'
+      })
+    );
+    expect(props.notify).toHaveBeenCalledTimes(1);
+    expect(handleUpdateVisibility).toHaveBeenCalledWith('public');
+    expect(document.getElementById('share-menu')!.textContent).toBe('Public');
+    expect(document.getElementById('share-menu')!.getAttribute('aria-disabled')).not.toBe('true');
+  });
 });
