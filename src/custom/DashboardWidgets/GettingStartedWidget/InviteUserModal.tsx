@@ -254,6 +254,8 @@ export default function UserInviteModal({
   };
 
   const handleOrgChange = (event: { target: { value: string } }) => {
+    // Teams belong to one organization, so they can't carry over to another.
+    if (event.target.value !== organization.id) setTeams([]);
     if (event.target.value === 'none') {
       setOrganization(defaultOrgSelection);
       return;
@@ -336,7 +338,9 @@ export default function UserInviteModal({
                 </Select>
               </FormControl>
 
+              {/* Remounting drops the previous organization's options and late responses. */}
               <TeamSearchField
+                key={organization.id}
                 label={'Team(s)'}
                 teamsData={teams}
                 setTeamsData={setTeams}
