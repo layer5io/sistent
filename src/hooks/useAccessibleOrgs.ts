@@ -120,8 +120,11 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
 }: UseAccessibleOrgsOptions<T>) => {
   // Track which orgs have been checked and their results.
   // Map<orgId, hasPermission>
-  const [checkedOrgs, setCheckedOrgs] = useState<Map<string, boolean>>(new Map());
-  const [isChecking, setIsChecking] = useState(false);
+  const [checks, setChecks] = useState(() => ({
+    permissionKey,
+    checkedOrgs: new Map<string, boolean>(),
+    isChecking: false
+  }));
 
   // Stable ref to avoid re-triggering the effect on every state update
   const checkedRef = useRef<Set<string>>(new Set());
@@ -138,8 +141,7 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
   useEffect(() => {
     checkedRef.current.clear();
     inFlightRef.current = 0;
-    setCheckedOrgs(new Map());
-    setIsChecking(false);
+    setChecks({ permissionKey, checkedOrgs: new Map(), isChecking: false });
     return () => {
       generationRef.current += 1;
     };
@@ -157,7 +159,7 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
 
     const generation = generationRef.current;
     inFlightRef.current += 1;
-    setIsChecking(true);
+    setChecks((prev) => ({ ...prev, isChecking: true }));
 
     // Mark these as being checked to prevent duplicate requests
     orgsToCheck.forEach((org) => checkedRef.current.add(org.id));
@@ -175,8 +177,10 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
     // they answer for a key that no longer applies.
     if (generation !== generationRef.current) return;
 
-    setCheckedOrgs((prev) => {
-      const next = new Map(prev);
+    inFlightRef.current -= 1;
+    const stillChecking = inFlightRef.current > 0;
+    setChecks((prev) => {
+      const next = new Map(prev.checkedOrgs);
       for (const [index, r] of results.entries()) {
         const orgId = orgsToCheck[index].id;
         if (r.status === 'fulfilled') {
@@ -186,19 +190,20 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
           next.set(orgId, false);
         }
       }
-      return next;
+      return { permissionKey, checkedOrgs: next, isChecking: stillChecking };
     });
-
-    inFlightRef.current -= 1;
-    if (inFlightRef.current === 0) setIsChecking(false);
   }, [allOrgs, orgsLoaded, permissionKey, currentOrgId, triggerGetKeys]);
 
   useEffect(() => {
     checkOrgs();
   }, [checkOrgs]);
 
+  const current = checks.permissionKey === permissionKey ? checks : undefined;
+  const checkedOrgs = current?.checkedOrgs;
+  const isChecking = current?.isChecking ?? Boolean(permissionKey);
+
   const accessibleOrgs = useMemo(() => {
-    if (!allOrgs) return [];
+    if (!allOrgs || !checkedOrgs) return [];
     return allOrgs
       .filter(hasDefiniteId)
       .filter((org) => org.id !== currentOrgId && checkedOrgs.get(org.id) === true);
@@ -208,7 +213,8 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
     .filter(hasDefiniteId)
     .filter((org) => org.id !== currentOrgId);
 
-  const isReady = orgsLoaded && !isChecking && otherOrgs.every((org) => checkedOrgs.has(org.id));
+  const isReady =
+    orgsLoaded && !isChecking && !!checkedOrgs && otherOrgs.every((org) => checkedOrgs.has(org.id));
 
   return {
     accessibleOrgs,
