@@ -87,6 +87,24 @@ function ItemIcon({
   });
 }
 
+type Side = 'left' | 'right';
+
+type Moves = Map<number, { side: Side; item: ListItemType }>;
+
+// Items the user moved stay on the side they were moved to, even when a new
+// page of either list arrives.
+function withMoves(items: ListItemType[] = [], moves: Moves, side: Side): ListItemType[] {
+  const kept = items.filter((item) => (moves.get(item.id)?.side ?? side) === side);
+  const ids = new Set(kept.map((item) => item.id));
+  moves.forEach(({ side: movedTo, item }) => {
+    if (movedTo === side && !ids.has(item.id)) {
+      kept.push(item);
+      ids.add(item.id);
+    }
+  });
+  return kept;
+}
+
 function not<T>(a: T[], b: T[]): T[] {
   return a.filter((value: T) => b.indexOf(value) === -1);
 }
@@ -130,18 +148,29 @@ function TransferList({
   transferComponentType = TRANSFER_COMPONET.OTHER
 }: TransferListProps): JSX.Element {
   const [checked, setChecked] = React.useState<ListItemType[]>([]);
-  const [left, setLeft] = React.useState<ListItemType[]>([]);
-  const [right, setRight] = React.useState<ListItemType[]>(originalAssignedData);
+  const [moves, setMoves] = React.useState<Moves>(() => new Map());
   const [leftCount, setLeftCount] = React.useState<number>(0);
   const [rightCount, setRightCount] = React.useState<number>(0);
 
-  React.useEffect(() => {
-    setRight(originalAssignedData);
-  }, [originalAssignedData]);
+  const left = React.useMemo(
+    () => withMoves(assignableData, moves, 'left'),
+    [assignableData, moves]
+  );
+  const right = React.useMemo(
+    () => withMoves(originalAssignedData, moves, 'right'),
+    [originalAssignedData, moves]
+  );
 
-  React.useEffect(() => {
-    setLeft(assignableData);
-  }, [assignableData]);
+  const moveItems = (items: ListItemType[], side: Side) => {
+    setMoves((prev) => {
+      const next: Moves = new Map(prev);
+      items.forEach((item) => {
+        next.delete(item.id);
+        next.set(item.id, { side, item });
+      });
+      return next;
+    });
+  };
 
   React.useEffect(() => {
     setLeftCount(originalLeftCount);
@@ -212,16 +241,14 @@ function TransferList({
 
   const handleAllRight = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setRight(right.concat(left));
-    setLeft([]);
+    moveItems(left, 'right');
     setLeftCount(0);
     setRightCount((prevRightCount: number) => prevRightCount + leftCount);
   };
 
   const handleCheckedRight = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setRight(right.concat(leftChecked));
-    setLeft(not(left, leftChecked));
+    moveItems(leftChecked, 'right');
     setChecked(not(checked, leftChecked));
     setLeftCount((prevLeftCount: number) => prevLeftCount - leftChecked.length);
     setRightCount((prevRightCount: number) => prevRightCount + leftChecked.length);
@@ -229,8 +256,7 @@ function TransferList({
 
   const handleCheckedLeft = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setLeft(left.concat(rightChecked));
-    setRight(not(right, rightChecked));
+    moveItems(rightChecked, 'left');
     setChecked(not(checked, rightChecked));
     setRightCount((prevRightCount: number) => prevRightCount - rightChecked.length);
     setLeftCount((prevLeftCount: number) => prevLeftCount + rightChecked.length);
@@ -238,8 +264,7 @@ function TransferList({
 
   const handleAllLeft = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setLeft(left.concat(right));
-    setRight([]);
+    moveItems(right, 'left');
     setRightCount(0);
     setLeftCount((prevLeftCount: number) => prevLeftCount + rightCount);
   };
