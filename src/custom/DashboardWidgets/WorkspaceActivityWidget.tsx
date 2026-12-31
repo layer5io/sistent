@@ -23,7 +23,6 @@ import { CanonicalWorkspace } from '../Workspaces/types';
 import {
   splitDescriptionIntoSegments,
   workspaceActivityLinkTargets,
-  type WorkspaceActivityDesignMetadata,
   type WorkspaceActivityLinkBuilders
 } from './workspaceActivityLinks';
 
@@ -36,18 +35,14 @@ type CanonicalEventResult = EventComponents['schemas']['EventResult'];
 // renders each one directly. The other identity fields are optional so a row
 // that only has those two still type-checks.
 //
-// `owner`, `firstName`, `lastName`, and `email` are picked from EventResult,
-// so a rename upstream fails here. `actedUpon` and `metadata` are not
-// declared on EventResult in @meshery/schemas 1.3.44. Cloud workspace events
-// still emit them, so they are intersected locally. Upstream declared both in
-// 1.3.116 (https://github.com/meshery/schemas/issues/1353). The RequiresKey
-// suppressions in schemaConstructAliases.ts expire (TS2578) when the construct
-// gains each key. Fold that key into the Pick at that point.
+// Every field is picked from EventResult, so a rename upstream fails here.
 type Activity = Required<Pick<CanonicalEventResult, 'createdAt' | 'description'>> &
-  Partial<Pick<CanonicalEventResult, 'owner' | 'firstName' | 'lastName' | 'email'>> & {
-    actedUpon?: string;
-    metadata?: WorkspaceActivityDesignMetadata;
-  };
+  Partial<
+    Pick<
+      CanonicalEventResult,
+      'owner' | 'firstName' | 'lastName' | 'email' | 'actedUpon' | 'metadata'
+    >
+  >;
 
 // The workspace-selector projection: only the two fields this widget renders,
 // derived from the canonical v1beta3 construct so a rename upstream fails here

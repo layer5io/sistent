@@ -111,7 +111,8 @@ export {
   type ResourceAccessActor,
   type ResourceAccessArg,
   type ResourceAccessMappingPayload,
-  type ShareModalProps
+  type ShareModalProps,
+  type ShareModalTeamSharing
 } from './custom/ShareModal';
 
 // `TeamSearchField`'s two prop types travel with it: `teamsData` and

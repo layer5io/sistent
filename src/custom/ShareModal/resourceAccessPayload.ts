@@ -1,32 +1,18 @@
+import type { components as DesignComponents } from '@meshery/schemas/constructs/v1beta3/design/Design';
 import { User, getUserIdentifier, getUserLabel } from '../../utils/user';
 
 /**
- * The wire contract for `POST /api/resources/{resourceType}/{resourceId}/share`.
- *
- * This shape is owned by the server (meshery-cloud `HandleResourceShare` and
- * its `models.ResourceAccessMappingPayload` / `models.Actor`) and is *not*
- * modelled in `@meshery/schemas` today, so it cannot be aliased from there -
- * see https://github.com/meshery/schemas/issues/1144. It is defined here, once,
- * rather than inline at each call site precisely because the failure mode is
- * invisible: the handler decodes with a strict `json.Unmarshal` into a struct
- * whose fields all carry `omitempty`, drops every key it does not recognise,
- * and still answers 200. A stale key name therefore produces a share that
- * reports success and grants nothing.
+ * The wire contract for `POST /api/resource/{resourceType}/share/{resourceId}`,
+ * aliased from `@meshery/schemas` so a rename there is a compile error here.
+ * The server drops a key it does not know and still answers 200, so a stale key
+ * name is a share that reports success and grants nothing.
  *
  * `src/__testing__/resourceAccessPayload.test.ts` pins the literal key names.
- * Update both together, and only against the server model.
  */
-export type ResourceAccessActor = {
-  /** Canonical identifier of the actor; a user id for `actorType: 'user'`. */
-  actorId: string;
-  actorType: 'user';
-};
+export type ResourceAccessActor = DesignComponents['schemas']['Actor'];
 
-export interface ResourceAccessMappingPayload {
-  grantAccess: ResourceAccessActor[];
-  revokeAccess: ResourceAccessActor[];
-  notifyUsers: boolean;
-}
+export type ResourceAccessMappingPayload =
+  DesignComponents['schemas']['ResourceAccessMappingPayload'];
 
 /**
  * Thrown by {@link toResourceAccessActors} for records whose identifier cannot
@@ -63,6 +49,10 @@ export const toResourceAccessActors = (users: User[]): ResourceAccessActor[] => 
   return users.map((user) => ({ actorId: getUserIdentifier(user), actorType: 'user' }));
 };
 
+/** Maps team records onto share actors. */
+const toTeamAccessActors = (teams: { id: string }[]): ResourceAccessActor[] =>
+  teams.map((team) => ({ actorId: team.id, actorType: 'team' }));
+
 /**
  * Payload that grants `users` access and notifies them.
  *
@@ -83,4 +73,36 @@ export const buildRevokeAccessPayload = (users: User[]): ResourceAccessMappingPa
   grantAccess: [],
   revokeAccess: toResourceAccessActors(users),
   notifyUsers: true
+});
+
+/** Payload that grants every member of `teams` access and notifies them. */
+export const buildGrantTeamAccessPayload = (
+  teams: { id: string }[]
+): ResourceAccessMappingPayload => ({
+  grantAccess: toTeamAccessActors(teams),
+  revokeAccess: [],
+  notifyUsers: true
+});
+
+/** Payload that revokes `teams`' access and notifies them. */
+export const buildRevokeTeamAccessPayload = (
+  teams: { id: string }[]
+): ResourceAccessMappingPayload => ({
+  grantAccess: [],
+  revokeAccess: toTeamAccessActors(teams),
+  notifyUsers: true
+});
+
+/**
+ * Payload that sets whether people who can edit a design may also share it.
+ * The server refuses it for anything but a design, and from anyone but the
+ * design's owner or a provider administrator.
+ */
+export const buildEditorsCanSharePayload = (
+  editorsCanShare: boolean
+): ResourceAccessMappingPayload => ({
+  grantAccess: [],
+  revokeAccess: [],
+  notifyUsers: false,
+  editorsCanShare
 });

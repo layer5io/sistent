@@ -190,43 +190,25 @@ export type TeamHasNoTeamId = RequiresKey<CanonicalTeam, 'teamId'>;
 // @ts-expect-error - the canonical team construct has no `ID`
 export type TeamHasNoUppercaseId = RequiresKey<CanonicalTeam, 'ID'>;
 
-// The same technique used as an expiry date on the two workarounds whose doc
-// comments promise their own removal. Both are suppressed errors today; the
-// moment the upstream fix lands the suppression goes unused, tsc reports TS2578
-// here, and the local workaround has to go with it.
-//
-// Each assertion stays on one line: `@ts-expect-error` only suppresses the line
-// directly below it, and tsc reports a constraint violation on the offending
-// type *argument*, so wrapping the generic pushes the error out of the
-// directive's reach and leaves both an unsuppressed TS2344 and an unused TS2578.
-//
-// `WorkspaceRecentActivityModal`'s `EventData` adds `avatarUrl` because the
-// server emits it and the canonical does not model it -
-// https://github.com/meshery/schemas/issues/1145.
-// @ts-expect-error - the canonical event construct has no `avatarUrl`
-export type EventResultHasNoAvatarUrl = RequiresKey<CanonicalEventResult, 'avatarUrl'>;
+// --- Fields sistent restates or widens, asserted to still exist --------------
 
-// Workspace activity rows also read `actedUpon` and `metadata`
-// (`metadata.designId` / `metadata.designName`, plus legacy `design_id` /
-// `design_name` fallbacks). None of those keys exist on EventResult in @meshery/schemas
-// 1.3.44; upstream added `actedUpon` and `metadata` in 1.3.116 -
-// https://github.com/meshery/schemas/issues/1353.
-// WorkspaceActivityWidget intersects them locally. Each suppression
-// goes unused (TS2578) the moment the construct gains that key, which is the
-// signal to move the key into the Pick.
-// @ts-expect-error - the canonical event construct has no `actedUpon`
-export type EventResultHasNoActedUpon = RequiresKey<CanonicalEventResult, 'actedUpon'>;
-// @ts-expect-error - the canonical event construct has no `metadata`
-export type EventResultHasNoMetadata = RequiresKey<CanonicalEventResult, 'metadata'>;
+// `WorkspaceRecentActivityModal` and `WorkspaceActivityWidget` pick these.
+export type EventResultActivityKeys = RequiresKey<
+  CanonicalEventResult,
+  'avatarUrl' | 'actedUpon' | 'metadata'
+>;
 
-// `CustomCard`'s `PatternCatalogData` keeps a hand-written shape because the
-// canonical declares `class` / `snapshotURL` while every server emits
-// `contentClass` / `imageURL` - https://github.com/meshery/schemas/issues/1142.
-// One assertion per renamed field, so each expires on its own.
-// @ts-expect-error - the canonical catalog data declares `class`, not `contentClass`
-export type CatalogDataHasNoContentClass = RequiresKey<CanonicalCatalogData, 'contentClass'>;
-// @ts-expect-error - the canonical catalog data declares `snapshotURL`, not `imageURL`
-export type CatalogDataHasNoImageUrl = RequiresKey<CanonicalCatalogData, 'imageURL'>;
+// `CustomCard`'s `PatternCatalogData` restates these with widened types.
+export type CatalogDataCardKeys = RequiresKey<
+  CanonicalCatalogData,
+  | 'contentClass'
+  | 'imageURL'
+  | 'compatibility'
+  | 'publishedVersion'
+  | 'type'
+  | 'patternInfo'
+  | 'patternCaveats'
+>;
 
 // --- Subpath resolution, formerly propped up by a local ambient shim --------
 //

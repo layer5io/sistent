@@ -1,8 +1,11 @@
 import { CircularProgress, SelectChangeEvent } from '@mui/material';
 import startCase from 'lodash/startCase.js';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Avatar,
+  Box,
+  Button,
+  FormControlLabel,
   IconButton,
   List,
   ListItem,
@@ -10,6 +13,7 @@ import {
   ListItemSecondaryAction,
   ListItemText,
   MenuItem,
+  Switch,
   Typography
 } from '../../base';
 import { VISIBILITY } from '../../constants/constants';
@@ -26,11 +30,19 @@ import {
   User
 } from '../../utils/user';
 import { CustomTooltip } from '../CustomTooltip';
+import TeamSearchField, {
+  type Team,
+  type TeamSearchFieldProps
+} from '../DashboardWidgets/GettingStartedWidget/TeamSearchField';
 import { Modal, ModalBody, ModalButtonSecondary, ModalFooter } from '../Modal';
 import UserShareSearch from '../UserSearchField/UserSearchField';
+import { getResourceAccessErrorText } from './resourceAccessError';
 import {
+  buildEditorsCanSharePayload,
   buildGrantAccessPayload,
+  buildGrantTeamAccessPayload,
   buildRevokeAccessPayload,
+  buildRevokeTeamAccessPayload,
   ResourceAccessMappingPayload
 } from './resourceAccessPayload';
 import {
@@ -44,7 +56,7 @@ import {
 } from './style';
 
 const options = {
-  PUBLIC: 'Anyone with the link can edit',
+  PUBLIC: 'Anyone with the link can view',
   PRIVATE: 'Only people with access can open with the link'
 };
 
@@ -53,7 +65,8 @@ const SHARE_MODE = VISIBILITY;
 interface AccessListProps {
   accessList: User[];
   ownerData: User;
-  handleDelete: (actor: User) => Promise<{ error: string }>;
+  /** Omitted when the current user may not revoke access. */
+  handleDelete?: (actor: User) => Promise<{ error: string }>;
   hostURL?: string | null;
 }
 
@@ -61,8 +74,39 @@ interface AccessListActorProps {
   actor: User;
   isOwner: boolean;
   hostURL?: string | null;
-  handleDelete: (actor: User) => Promise<{ error: string }>;
+  handleDelete?: (actor: User) => Promise<{ error: string }>;
 }
+
+const RemoveAccessButton = ({
+  label,
+  onRemove
+}: {
+  label: string;
+  onRemove: () => Promise<unknown>;
+}) => {
+  const theme = useTheme();
+  const [isRevoking, setIsRevoking] = useState(false);
+  const revokeAccess = async () => {
+    setIsRevoking(true);
+    try {
+      await onRemove();
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  if (isRevoking) {
+    return <CircularProgress size={24} sx={{ color: theme.palette.icon.default }} />;
+  }
+
+  return (
+    <CustomTooltip title="Remove Access" placement="top" arrow>
+      <IconButton edge="end" aria-label={label} onClick={revokeAccess}>
+        <DeleteIcon fill={theme.palette.background.neutral?.default} />
+      </IconButton>
+    </CustomTooltip>
+  );
+};
 
 const AccessListActor: React.FC<AccessListActorProps> = ({
   actor: actorData,
@@ -71,15 +115,6 @@ const AccessListActor: React.FC<AccessListActorProps> = ({
   handleDelete
 }) => {
   const theme = useTheme();
-  const [isRevoking, setIsRevoking] = useState(false);
-  const revokeAccess = async () => {
-    setIsRevoking(true);
-    try {
-      await handleDelete(actorData);
-    } finally {
-      setIsRevoking(false);
-    }
-  };
 
   const openInNewTab = (url: string) => {
     window.open(url, '_blank', 'noreferrer');
@@ -113,15 +148,9 @@ const AccessListActor: React.FC<AccessListActorProps> = ({
       <ListItemSecondaryAction>
         {isOwner && <div>Owner</div>}
 
-        {!isOwner && !isRevoking && (
-          <CustomTooltip title="Remove Access" placement="top" arrow>
-            <IconButton edge="end" aria-label="delete" onClick={revokeAccess}>
-              <DeleteIcon fill={theme.palette.background.neutral?.default} />
-            </IconButton>
-          </CustomTooltip>
+        {!isOwner && handleDelete && (
+          <RemoveAccessButton label="delete" onRemove={() => handleDelete(actorData)} />
         )}
-
-        {isRevoking && <CircularProgress size={24} sx={{ color: theme.palette.icon.default }} />}
       </ListItemSecondaryAction>
     </ListItem>
   );
@@ -163,6 +192,10 @@ const AccessList: React.FC<AccessListProps> = ({
 interface SelectedResource {
   visibility: string;
   name: string;
+  /** Server-computed: whether the current user may edit the resource. */
+  canEdit?: boolean;
+  /** Server-computed, on single-design reads: whether the current user may share it. */
+  canShare?: boolean;
   [key: string]: unknown;
 }
 
@@ -173,6 +206,24 @@ export type ResourceAccessArg = {
   resourceId: string | string[];
   resourceAccessMappingPayload: ResourceAccessMappingPayload;
 };
+
+export interface ShareModalTeamSharing {
+  /** Organization whose teams can be picked. */
+  orgID: string;
+  useLazyGetTeamsQuery: TeamSearchFieldProps['useLazyGetTeamsQuery'];
+  /**
+   * Function to fetch the teams that have access. Pass a new function when the
+   * selected design changes and keep its identity stable otherwise.
+   */
+  fetchAccessTeams: () => Promise<Team[]>;
+}
+
+/**
+ * What the server reports about sharing `resource`, or `undefined` when it
+ * reports nothing and the caller has to fall back to the owner check.
+ */
+const serverSharePermission = (resource: SelectedResource | undefined): boolean | undefined =>
+  resource?.canShare ?? (resource?.canEdit === false ? false : undefined);
 
 const getVisibilityErrorDetail = (error: unknown): string => {
   if (typeof error === 'string') {
@@ -215,7 +266,7 @@ export interface ShareModalProps {
   handleShareWithNewUsers?: (newUsers: User[]) => Promise<{ error: string }>;
   /**
    * @deprecated Unused - never read, and it does not gate anything. The
-   * component computes `userCanShareWithNewUsers` itself from
+   * component computes `userCanShare` itself from
    * `selectedResource`, `currentUser` and `ownerData`; passing `false` here
    * does not disable sharing.
    */
@@ -228,8 +279,8 @@ export interface ShareModalProps {
   handleRevokeAccess?: (revokedUsser: User[]) => Promise<{ error: string }>;
   /**
    * @deprecated Unused - never read, and it does not gate anything. Revoke is
-   * gated per actor by the owner check in `AccessList`; passing `false` here
-   * does not disable revoking.
+   * offered to the owner or an admin unless the server reports otherwise;
+   * passing `false` here does not disable revoking.
    */
   canRevokeAccess?: boolean;
 
@@ -240,6 +291,14 @@ export interface ShareModalProps {
   /* eslint-disable @typescript-eslint/no-explicit-any */
   useGetAllUsersQuery: any;
   shareableLink: string;
+  /** Enables sharing with teams. Without it the modal shares with people only. */
+  teamSharing?: ShareModalTeamSharing;
+  /**
+   * The design's stored `metadata.editorsCanShare`. An absent setting means
+   * `true`, so pass `metadata.editorsCanShare ?? true`. The design's owner gets
+   * a switch to change it; without this prop no switch is shown.
+   */
+  editorsCanShare?: boolean;
   /**
    * @deprecated Unused - never read. The only link this modal renders is
    * `shareableLink`, and the only host URL it dereferences is `hostURL`.
@@ -249,7 +308,7 @@ export interface ShareModalProps {
 }
 
 /**
- * ShareModal component allows sharing a resource with specified users
+ * ShareModal component allows sharing a resource with specified users and teams
  * and configuring visibility options.
  */
 const ShareModal: React.FC<ShareModalProps> = ({
@@ -264,7 +323,9 @@ const ShareModal: React.FC<ShareModalProps> = ({
   resourceAccessMutator,
   notify,
   useGetAllUsersQuery,
-  shareableLink
+  shareableLink,
+  teamSharing,
+  editorsCanShare
 }: ShareModalProps): JSX.Element => {
   const theme = useTheme();
   const [openMenu, setMenu] = useState<boolean>(false);
@@ -277,6 +338,20 @@ const ShareModal: React.FC<ShareModalProps> = ({
       : selectedResource?.visibility) ?? ''
   );
   const [isUpdatingVisibility, setUpdatingVisibility] = useState(false);
+  const [teamsWithAccess, setTeamsWithAccess] = useState<Team[]>([]);
+  const [teamsToShareWith, setTeamsToShareWith] = useState<Team[]>([]);
+  const [isSharingWithTeams, setIsSharingWithTeams] = useState(false);
+  const [editorsMayShare, setEditorsMayShare] = useState(editorsCanShare);
+  // Ids of the designs whose editors-can-share update is still in flight.
+  const [editorsMayShareUpdates, setEditorsMayShareUpdates] = useState<unknown[]>([]);
+
+  // `TeamSearchField` refetches whenever its error handler changes, so the
+  // handler stays stable even when the host passes a new `notify` every render.
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+  const handleTeamSearchError = useCallback((message: string) => {
+    notifyRef.current({ message: message || 'Failed to load teams', event_type: 'error' });
+  }, []);
 
   // The prop type requires a resource, but this is a published component with
   // untyped consumers; the access handlers read `.id` off it, so a nullish or
@@ -285,17 +360,34 @@ const ShareModal: React.FC<ShareModalProps> = ({
     ? selectedResource.length > 0
     : Boolean(selectedResource);
 
-  const userCanUpdateVisibility = Array.isArray(selectedResource)
-    ? selectedResource.every((resource) =>
-        canUpdateResourceVisibility(resource, currentUser, ownerData)
-      )
-    : canUpdateResourceVisibility(selectedResource, currentUser, ownerData);
+  const resources = Array.isArray(selectedResource) ? selectedResource : [selectedResource];
 
-  const userCanShareWithNewUsers = Array.isArray(selectedResource)
-    ? selectedResource.every((resource) =>
-        canShareResourceWithNewUsers(resource, currentUser, ownerData)
-      )
-    : canShareResourceWithNewUsers(selectedResource, currentUser, ownerData);
+  // Responses that arrive after the host selected another design must not
+  // land on the one now shown.
+  const singleResourceId = Array.isArray(selectedResource) ? undefined : selectedResource?.id;
+  const singleResourceIdRef = useRef(singleResourceId);
+  singleResourceIdRef.current = singleResourceId;
+  const selectionKey = resources.map((resource) => resource?.id).join(',');
+
+  // The server's answer wins; the owner check covers servers that report none.
+  const userCanManageAccess = resources.every(
+    (resource) =>
+      serverSharePermission(resource) ??
+      canUpdateResourceVisibility(resource, currentUser, ownerData)
+  );
+
+  const userCanShare = resources.every(
+    (resource) =>
+      serverSharePermission(resource) ??
+      canShareResourceWithNewUsers(resource, currentUser, ownerData)
+  );
+
+  const userCanSetEditorsMayShare =
+    editorsMayShare !== undefined &&
+    dataName === 'design' &&
+    !Array.isArray(selectedResource) &&
+    hasSelectedResource &&
+    isSameUser(ownerData, currentUser);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(shareableLink);
@@ -307,15 +399,16 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
   const resourceType = dataName === 'design' ? 'pattern' : dataName;
 
-  const handleShareWithNewUsers = async (newUsers: User[]) => {
-    if (!hasSelectedResource) {
-      notify({
-        message: `Unable to share ${dataName}: no ${dataName} is selected`,
-        event_type: 'error'
-      });
-      return { error: 'no resource selected' };
-    }
+  const withDetail = (message: string, error: unknown) => {
+    const detail = getResourceAccessErrorText(error);
+    return detail ? `${message}. ${detail}` : message;
+  };
 
+  // Never empty for a failed response: callers treat an empty string as success.
+  const failureText = (response: { error?: unknown } | null | undefined) =>
+    response?.error ? getResourceAccessErrorText(response.error) || 'Request failed' : '';
+
+  const handleShareWithNewUsers = async (newUsers: User[]) => {
     // Fail fast on records without a usable identifier: an empty actorId
     // would produce an invalid grantAccess payload and a confusing
     // partial-share result.
@@ -327,13 +420,17 @@ const ShareModal: React.FC<ShareModalProps> = ({
       return { error: 'missing user identifier' };
     }
 
-    const recipients = newUsers.map(getUserLabel);
+    return grantAccess(buildGrantAccessPayload(newUsers), newUsers.map(getUserLabel));
+  };
 
-    // Built once, above the branch: the actor list is identical for every
-    // resource in a bulk share, and this keeps the builder's throw on a single
-    // path immediately below the guard that makes it unreachable rather than
-    // one per iteration inside a `Promise.all`.
-    const grantPayload = buildGrantAccessPayload(newUsers);
+  const grantAccess = async (grantPayload: ResourceAccessMappingPayload, recipients: string[]) => {
+    if (!hasSelectedResource) {
+      notify({
+        message: `Unable to share ${dataName}: no ${dataName} is selected`,
+        event_type: 'error'
+      });
+      return { error: 'no resource selected' };
+    }
 
     if (Array.isArray(selectedResource)) {
       const responses = await Promise.all(
@@ -346,7 +443,8 @@ const ShareModal: React.FC<ShareModalProps> = ({
         )
       );
 
-      const hasError = responses.some((response) => response?.error);
+      const failure = responses.find((response) => response?.error);
+      const hasError = Boolean(failure);
 
       if (!hasError) {
         notify({
@@ -355,7 +453,10 @@ const ShareModal: React.FC<ShareModalProps> = ({
         });
       } else {
         notify({
-          message: `An error occurred. Some ${dataName}s may not have been shared`,
+          message: withDetail(
+            `An error occurred. Some ${dataName}s may not have been shared`,
+            failure.error
+          ),
           event_type: 'error'
         });
       }
@@ -380,25 +481,15 @@ const ShareModal: React.FC<ShareModalProps> = ({
 
     if (response?.error) {
       notify({
-        message: `An error occurred. ${dataName} not shared`,
+        message: withDetail(`An error occurred. ${dataName} not shared`, response.error),
         event_type: 'error'
       });
     }
 
-    return {
-      error: response?.error?.error
-    };
+    return { error: failureText(response) };
   };
 
   const handleRevokeAccess = async (revokedUsers: User[]) => {
-    if (!hasSelectedResource) {
-      notify({
-        message: `Unable to revoke access to ${dataName}: no ${dataName} is selected`,
-        event_type: 'error'
-      });
-      return { error: 'no resource selected' };
-    }
-
     // Same guard as sharing: never issue a revokeAccess entry with an
     // empty actorId.
     if (revokedUsers.some((user) => !getUserIdentifier(user))) {
@@ -409,34 +500,104 @@ const ShareModal: React.FC<ShareModalProps> = ({
       return { error: 'missing user identifier' };
     }
 
-    const revokees = revokedUsers.map(getUserLabel);
+    return revokeAccess(buildRevokeAccessPayload(revokedUsers), revokedUsers.map(getUserLabel));
+  };
 
-    const response = await resourceAccessMutator({
-      resourceType,
-      resourceId: !Array.isArray(selectedResource) ? selectedResource.id : selectedResource[0].id,
-      resourceAccessMappingPayload: buildRevokeAccessPayload(revokedUsers)
-    });
-
-    if (!response?.error) {
+  const revokeAccess = async (revokePayload: ResourceAccessMappingPayload, revokees: string[]) => {
+    if (!hasSelectedResource) {
       notify({
-        message: `Access to ${dataName} revoked for ${revokees.join(', ')}`,
-        event_type: 'success'
+        message: `Unable to revoke access to ${dataName}: no ${dataName} is selected`,
+        event_type: 'error'
       });
+      return { error: 'no resource selected' };
     }
 
-    if (response?.error) {
+    const isBulk = Array.isArray(selectedResource);
+    const responses = await Promise.all(
+      resources.map((resource) =>
+        resourceAccessMutator({
+          resourceType,
+          resourceId: resource.id,
+          resourceAccessMappingPayload: revokePayload
+        })
+      )
+    );
+    const failure = responses.find((response) => response?.error);
+
+    if (!failure) {
       notify({
-        message: `Failed to revoke access to ${dataName}`,
+        message: `Access to ${dataName}${isBulk ? 's' : ''} revoked for ${revokees.join(', ')}`,
+        event_type: 'success'
+      });
+    } else {
+      notify({
+        message: withDetail(
+          isBulk
+            ? `An error occurred. ${revokees.join(', ')} may still have access to some ${dataName}s`
+            : `Failed to revoke access to ${dataName}`,
+          failure.error
+        ),
         event_type: 'error'
       });
     }
 
-    return {
-      error: response?.error?.error
-    };
+    return { error: failureText(failure) };
   };
 
   const handleDelete = async (actor: User) => handleRevokeAccess([actor]);
+
+  const handleShareWithTeams = async () => {
+    setIsSharingWithTeams(true);
+    try {
+      const { error } = await grantAccess(
+        buildGrantTeamAccessPayload(teamsToShareWith),
+        teamsToShareWith.map((team) => team.name)
+      );
+      if (!error) {
+        setTeamsToShareWith([]);
+        await loadTeamsWithAccess();
+      }
+    } finally {
+      setIsSharingWithTeams(false);
+    }
+  };
+
+  const handleRemoveTeam = async (team: Team) => {
+    const { error } = await revokeAccess(buildRevokeTeamAccessPayload([team]), [team.name]);
+    if (!error) await loadTeamsWithAccess();
+  };
+
+  const handleEditorsMayShareChange = async (_: React.ChangeEvent, checked: boolean) => {
+    if (Array.isArray(selectedResource)) return;
+    const { id, name } = selectedResource;
+    setEditorsMayShareUpdates((pending) => [...pending, id]);
+    try {
+      const response = await resourceAccessMutator({
+        resourceType,
+        resourceId: id,
+        resourceAccessMappingPayload: buildEditorsCanSharePayload(checked)
+      });
+      if (response?.error) {
+        notify({
+          message: withDetail(
+            `Failed to update who can share ${dataName} "${name}"`,
+            response.error
+          ),
+          event_type: 'error'
+        });
+        return;
+      }
+      if (singleResourceIdRef.current === id) setEditorsMayShare(checked);
+      notify({
+        message: checked
+          ? `People who can edit ${dataName} "${name}" can now share it`
+          : `Only the owner can now share ${dataName} "${name}"`,
+        event_type: 'success'
+      });
+    } finally {
+      setEditorsMayShareUpdates((pending) => pending.filter((pendingId) => pendingId !== id));
+    }
+  };
 
   const updateVisibility = async (event: SelectChangeEvent<unknown>) => {
     const value = event.target.value as string;
@@ -482,6 +643,38 @@ const ShareModal: React.FC<ShareModalProps> = ({
     fetchActors();
   }, [fetchAccessActors]);
 
+  const fetchAccessTeams = teamSharing?.fetchAccessTeams;
+  // The host passes a new `fetchAccessTeams` for each design, so a response
+  // from a replaced one belongs to another design and is dropped.
+  const currentFetchAccessTeams = useRef(fetchAccessTeams);
+  currentFetchAccessTeams.current = fetchAccessTeams;
+  const loadTeamsWithAccess = useCallback(async () => {
+    if (!fetchAccessTeams) return;
+    try {
+      const teams = await fetchAccessTeams();
+      if (currentFetchAccessTeams.current === fetchAccessTeams) setTeamsWithAccess(teams ?? []);
+    } catch (error) {
+      if (currentFetchAccessTeams.current === fetchAccessTeams) {
+        handleTeamSearchError(getResourceAccessErrorText(error));
+      }
+    }
+  }, [fetchAccessTeams, handleTeamSearchError]);
+
+  useEffect(() => {
+    setTeamsWithAccess([]);
+    loadTeamsWithAccess();
+  }, [loadTeamsWithAccess]);
+
+  useEffect(() => setEditorsMayShare(editorsCanShare), [editorsCanShare, singleResourceId]);
+
+  // Teams picked for one selection must not be shared with the next.
+  useEffect(() => setTeamsToShareWith([]), [selectionKey, teamSharing?.orgID]);
+
+  const useTeamSearchNotifications = useCallback(
+    () => ({ handleError: handleTeamSearchError }),
+    [handleTeamSearchError]
+  );
+
   return (
     <div style={{ marginBottom: '1rem' }}>
       <Modal
@@ -494,19 +687,71 @@ const ShareModal: React.FC<ShareModalProps> = ({
         }
       >
         <ModalBody>
-          <UserShareSearch
-            usersData={shareUserData}
-            shareWithNewUsers={handleShareWithNewUsers}
-            disabled={!userCanShareWithNewUsers}
-            useGetAllUsersQuery={useGetAllUsersQuery}
-          />
+          {userCanShare && (
+            <UserShareSearch
+              usersData={shareUserData}
+              shareWithNewUsers={handleShareWithNewUsers}
+              useGetAllUsersQuery={useGetAllUsersQuery}
+            />
+          )}
+
+          {userCanShare && teamSharing && (
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, marginTop: '1rem' }}>
+              <Box sx={{ flexGrow: 1 }}>
+                <TeamSearchField
+                  teamsData={teamsToShareWith}
+                  setTeamsData={setTeamsToShareWith}
+                  excludedTeams={teamsWithAccess}
+                  label="Add Teams"
+                  orgID={teamSharing.orgID}
+                  disabled={isSharingWithTeams}
+                  useLazyGetTeamsQuery={teamSharing.useLazyGetTeamsQuery}
+                  useNotificationHandlers={useTeamSearchNotifications}
+                />
+              </Box>
+              <Button
+                variant="contained"
+                aria-label="Share with teams"
+                sx={{ marginTop: '0.75rem' }}
+                onClick={handleShareWithTeams}
+                disabled={isSharingWithTeams || teamsToShareWith.length === 0}
+              >
+                Share
+              </Button>
+            </Box>
+          )}
 
           <AccessList
             accessList={shareUserData}
             ownerData={ownerData}
-            handleDelete={handleDelete}
+            handleDelete={userCanManageAccess ? handleDelete : undefined}
             hostURL={hostURL}
           />
+
+          {teamsWithAccess.length > 0 && (
+            <>
+              <Typography variant="h6" style={{ marginTop: '0.5rem' }}>
+                Teams with Access
+              </Typography>
+              <ListWrapper>
+                <List dense>
+                  {teamsWithAccess.map((team) => (
+                    <ListItem key={team.id} style={{ paddingLeft: '0' }}>
+                      <ListItemText primary={team.name} />
+                      {userCanManageAccess && (
+                        <ListItemSecondaryAction>
+                          <RemoveAccessButton
+                            label={`Remove access for ${team.name}`}
+                            onRemove={() => handleRemoveTeam(team)}
+                          />
+                        </ListItemSecondaryAction>
+                      )}
+                    </ListItem>
+                  ))}
+                </List>
+              </ListWrapper>
+            </>
+          )}
 
           {!Array.isArray(selectedResource) && resourceVisibility !== 'published' && (
             <>
@@ -547,7 +792,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
                         onClose={handleMenuClose}
                         onOpen={() => setMenu(true)}
                         onChange={updateVisibility}
-                        disabled={!userCanUpdateVisibility || isUpdatingVisibility}
+                        disabled={!userCanManageAccess || isUpdatingVisibility}
                       >
                         {Object.values(SHARE_MODE).map((option) => (
                           <MenuItem
@@ -575,6 +820,20 @@ const ShareModal: React.FC<ShareModalProps> = ({
                 </FormControlWrapper>
               </CustomDialogContentText>
             </>
+          )}
+
+          {userCanSetEditorsMayShare && (
+            <FormControlLabel
+              sx={{ marginTop: '0.75rem' }}
+              control={
+                <Switch
+                  checked={editorsMayShare}
+                  disabled={editorsMayShareUpdates.includes(singleResourceId)}
+                  onChange={handleEditorsMayShareChange}
+                />
+              }
+              label="People who can edit can also share and change visibility"
+            />
           )}
         </ModalBody>
 
