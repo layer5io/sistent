@@ -74,9 +74,7 @@ describe('InfoTooltip', () => {
 
   it('strips Markdown link syntax from string helpText when building the accessible name', () => {
     renderWithTheme(
-      <InfoTooltip
-        helpText="Learn more here. [Browse all learning paths](/academy/api_(v1))"
-      />
+      <InfoTooltip helpText="Learn more here. [Browse all learning paths](/academy/api_(v1))" />
     );
 
     expect(
