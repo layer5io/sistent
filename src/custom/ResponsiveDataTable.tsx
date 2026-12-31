@@ -6,6 +6,7 @@ import { ShareIcon } from '../icons';
 import { EllipsisIcon } from '../icons/Ellipsis';
 import { FormattedTime } from '../utils';
 import { styled, useTheme } from './../theme';
+import { getColumnKey } from './Helpers/columnKey';
 import { ColView } from './Helpers/ResponsiveColumns/responsive-columns';
 import { TableAction } from './TableActions';
 import { TooltipIcon } from './TooltipIconButton';
@@ -133,6 +134,8 @@ export const DataTableEllipsisMenu: React.FC<{
 export interface Column {
   name: string;
   label: string;
+  /** Visibility key for columns that share a `name`. Defaults to `name`. */
+  columnKey?: string;
   options?: {
     filter?: boolean;
     sort?: boolean;
@@ -154,6 +157,33 @@ export interface ResponsiveDataTableProps {
   colViews?: ColView[];
   rowsPerPageOptions?: number[] | undefined;
 }
+const DATE_COLUMNS = [
+  'updatedAt',
+  'createdAt',
+  'deletedAt',
+  'lastLoginTime',
+  'joinedAt',
+  'lastRun',
+  'nextRun'
+];
+
+const renderDateCell = (value: string | number | boolean | object) => {
+  if (value === 'NA' || value === null || value === undefined) {
+    return <>{value}</>;
+  } else if (typeof value === 'object' && 'Valid' in value) {
+    const obj = value as { Valid: boolean; Time: string | undefined };
+    if (obj.Valid && obj.Time) {
+      return <FormattedTime date={obj.Time} />;
+    } else {
+      return <>NA</>;
+    }
+  } else if (typeof value === 'string') {
+    return <FormattedTime date={value} />;
+  } else {
+    return <>{value}</>;
+  }
+};
+
 const ResponsiveDataTable = ({
   data,
   columns,
@@ -164,6 +194,26 @@ const ResponsiveDataTable = ({
   rowsPerPageOptions = [10, 25, 50, 100],
   ...props
 }: ResponsiveDataTableProps): JSX.Element => {
+  // Returns a copy, so the caller's column objects are never modified.
+  const prepareColumn = useCallback(
+    (col: MUIDataTableColumn): MUIDataTableColumn => {
+      if (typeof col !== 'object' || col === null) return col;
+
+      const prepared = { ...col, options: { ...col.options } };
+
+      if (columnVisibility) {
+        prepared.options.display = columnVisibility[getColumnKey(col)];
+      }
+
+      if (DATE_COLUMNS.includes(col.name)) {
+        prepared.options.customBodyRender = renderDateCell;
+      }
+
+      return prepared;
+    },
+    [columnVisibility]
+  );
+
   const textLabels = options?.textLabels || {};
   const bodyTextLabels = textLabels.body || {};
 
@@ -187,74 +237,30 @@ const ResponsiveDataTable = ({
     rowsPerPageOptions: rowsPerPageOptions,
     onViewColumnsChange: (column: string, action: string) => {
       switch (action) {
-        case 'add': {
-          const colToAdd = columns.find((obj) => obj.name === column);
-          if (colToAdd) {
-            if (colToAdd.options) {
-              colToAdd.options.display = true;
-              if (updateCols) updateCols([...columns]);
-            }
-          }
+        case 'add':
+        case 'remove':
+          updateCols?.(
+            columns.map((col) => {
+              const prepared = prepareColumn(col);
+              if (typeof prepared !== 'object' || prepared.name !== column) return prepared;
+              return { ...prepared, options: { ...prepared.options, display: action === 'add' } };
+            })
+          );
           break;
-        }
-        case 'remove': {
-          const colToRemove = columns.find((obj) => obj.name === column);
-          if (colToRemove) {
-            if (colToRemove.options) {
-              colToRemove.options.display = false;
-              if (updateCols) updateCols([...columns]);
-            }
-          }
-          break;
-        }
       }
     }
   };
 
-  const updateColumnsEffect = useCallback(() => {
-    columns?.forEach((col) => {
-      if (typeof col === 'object' && col !== null) {
-        if (!col.options) {
-          col.options = {};
-        }
-        col.options.display = columnVisibility && columnVisibility[col.name];
+  const preparedColumns = React.useMemo(
+    () => new Map(columns?.map((col) => [col, prepareColumn(col)])),
+    [columns, prepareColumn]
+  );
 
-        if (
-          [
-            'updatedAt',
-            'createdAt',
-            'deletedAt',
-            'lastLoginTime',
-            'joinedAt',
-            'lastRun',
-            'nextRun'
-          ].includes(col.name)
-        ) {
-          col.options.customBodyRender = (value: string | number | boolean | object) => {
-            if (value === 'NA' || value === null || value === undefined) {
-              return <>{value}</>;
-            } else if (typeof value === 'object' && 'Valid' in value) {
-              const obj = value as { Valid: boolean; Time: string | undefined };
-              if (obj.Valid && obj.Time) {
-                return <FormattedTime date={obj.Time} />;
-              } else {
-                return <>NA</>;
-              }
-            } else if (typeof value === 'string') {
-              return <FormattedTime date={value} />;
-            } else {
-              return <>{value}</>;
-            }
-          };
-        }
-      }
-    });
-    if (updateCols) updateCols([...columns]);
-  }, [columnVisibility, updateCols]);
-
+  // `columns` is left out of the dependencies: callers that rebuild it on each
+  // render would otherwise loop through `updateCols`.
   React.useEffect(() => {
-    updateColumnsEffect();
-  }, [updateColumnsEffect]);
+    if (updateCols) updateCols(columns.map(prepareColumn));
+  }, [prepareColumn, updateCols]);
 
   const components = {
     ExpandButton: () => '',
@@ -263,7 +269,7 @@ const ResponsiveDataTable = ({
 
   return (
     <MUIDataTable
-      columns={tableCols ?? []}
+      columns={(tableCols ?? []).map((col) => preparedColumns.get(col) ?? col)}
       data={data || []}
       title={undefined}
       components={components}
