@@ -74,7 +74,9 @@ describe('InfoTooltip', () => {
 
   it('strips Markdown link syntax from string helpText when building the accessible name', () => {
     renderWithTheme(
-      <InfoTooltip helpText="Learn more here. [Browse all learning paths](/academy/learning-paths)" />
+      <InfoTooltip
+        helpText="Learn more here. [Browse all learning paths](/academy/api_(v1))"
+      />
     );
 
     expect(
@@ -83,8 +85,13 @@ describe('InfoTooltip', () => {
   });
 
   it('uses custom aria-label when provided and preserves it after opening on focus', async () => {
+    const conflictingTooltipProps = { describeChild: false };
     renderWithTheme(
-      <InfoTooltip helpText={<div>Complex React Node</div>} aria-label="Custom help label" />
+      <InfoTooltip
+        helpText="A different tooltip title"
+        aria-label="Custom help label"
+        {...conflictingTooltipProps}
+      />
     );
 
     const trigger = screen.getByRole('button', { name: 'Custom help label' });
