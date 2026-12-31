@@ -1,6 +1,7 @@
 import { ActionButton } from './ActionButton';
 import { BBChart } from './BBChart';
 import { BookmarkNotification } from './BookmarkNotification';
+import { BottomSheet, type BottomSheetProps } from './BottomSheet';
 import { Carousel } from './Carousel';
 import CatalogFilter, { CatalogFilterProps } from './CatalogFilter/CatalogFilter';
 import { ChapterCard } from './ChapterCard';
@@ -30,6 +31,7 @@ import { CustomDialogProps } from './Dialog/CustomDialog';
 import { EmptyState } from './EmptyState';
 import {
   ErrorBoundary,
+  type ErrorFallbackProps,
   Fallback,
   withErrorBoundary,
   withSuppressedErrorBoundary
@@ -38,8 +40,8 @@ import { FeedbackButton } from './Feedback';
 import { FlipCard, FlipCardProps } from './FlipCard';
 import { FormatId } from './FormatId';
 import { useWindowDimensions } from './Helpers/Dimension';
-import { useNotificationHandler } from './Helpers/Notification';
-import { ColView, updateVisibleColumns } from './Helpers/ResponsiveColumns/responsive-coulmns.tsx';
+import { type NotificationHandlerOptions, useNotificationHandler } from './Helpers/Notification';
+import { ColView, updateVisibleColumns } from './Helpers/ResponsiveColumns/responsive-columns';
 import { LearningCard } from './LearningCard';
 import { BasicMarkdown, RenderMarkdown } from './Markdown';
 import { ModalCard } from './ModalCard';
@@ -94,6 +96,7 @@ export {
   ActionButton,
   BBChart,
   BookmarkNotification,
+  BottomSheet,
   Carousel,
   CatalogCardDesignLogo,
   CatalogFilter,
@@ -163,14 +166,17 @@ export { BasicMarkdown, RenderMarkdown };
 export { CustomizedStepper, useStepper } from './Stepper';
 
 export type {
+  BottomSheetProps,
   CatalogFilterProps,
   ColView,
   CustomColumn,
   CustomColumnVisibilityControlProps,
   CustomDialogProps,
   DataTableToolbarProps,
+  ErrorFallbackProps,
   FlipCardProps,
   IPopperListener,
+  NotificationHandlerOptions,
   ResponsiveDataTableProps,
   SearchBarProps,
   StyledCardProps,
@@ -181,12 +187,21 @@ export type {
 
 export * from './CatalogDesignTable';
 export * from './CatalogDetail';
+export * from './CustomTooltip';
+export * from './DashboardLayout';
 export * from './DashboardWidgets';
 export * from './Dialog';
+export * from './GitHubConnection';
+export * from './HelperTextPopover';
 export * from './LiquidGlass';
+export * from './Markdown';
+export * from './Modal';
 export * from './permissions';
 export * from './ResourceDetailFormatters';
 export * from './RJSFFormWrapper';
 export * from './ShareModal';
+export * from './StyledAccordion';
 export * from './UserSearchField';
+export * from './WidgetEmptyState';
+export * from './WidgetPicker';
 export * from './Workspaces';

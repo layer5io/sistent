@@ -1,13 +1,19 @@
-import MUIDataTable, { MUIDataTableColumn } from '@sistent/mui-datatables';
+import muiDataTables from '@sistent/mui-datatables';
+import type { MUIDataTableColumn, MUIDataTableOptions } from 'mui-datatables';
 import React, { useCallback } from 'react';
 import { Checkbox, Collapse, ListItemIcon, ListItemText, Menu, MenuItem } from '../base';
 import { ShareIcon } from '../icons';
 import { EllipsisIcon } from '../icons/Ellipsis';
 import { FormattedTime } from '../utils';
 import { styled, useTheme } from './../theme';
-import { ColView } from './Helpers/ResponsiveColumns/responsive-coulmns.tsx';
+import { ColView } from './Helpers/ResponsiveColumns/responsive-columns';
 import { TableAction } from './TableActions';
 import { TooltipIcon } from './TooltipIconButton';
+import { WidgetEmptyState } from './WidgetEmptyState';
+
+// The package ships CommonJS only. webpack and esbuild hand an `.mjs` importer
+// its whole exports object as the default, with the component under `.default`.
+const MUIDataTable = (muiDataTables as { default?: typeof muiDataTables }).default ?? muiDataTables;
 
 export const IconWrapper = styled('div', {
   shouldForwardProp: (prop) => prop !== 'disabled'
@@ -141,7 +147,7 @@ export interface Column {
 export interface ResponsiveDataTableProps {
   data: string[][];
   columns: MUIDataTableColumn[];
-  options?: object;
+  options?: MUIDataTableOptions;
   tableCols?: MUIDataTableColumn[];
   updateCols?: ((columns: MUIDataTableColumn[]) => void) | undefined;
   columnVisibility: Record<string, boolean> | undefined;
@@ -158,8 +164,21 @@ const ResponsiveDataTable = ({
   rowsPerPageOptions = [10, 25, 50, 100],
   ...props
 }: ResponsiveDataTableProps): JSX.Element => {
+  const textLabels = options?.textLabels || {};
+  const bodyTextLabels = textLabels.body || {};
+
+  const noMatchMessage =
+    typeof bodyTextLabels.noMatch === 'string' ? bodyTextLabels.noMatch : 'No data available';
+
   const updatedOptions = {
     ...options,
+    textLabels: {
+      ...textLabels,
+      body: {
+        ...bodyTextLabels,
+        noMatch: <WidgetEmptyState message={noMatchMessage} />
+      }
+    },
     print: false,
     download: false,
     search: false,

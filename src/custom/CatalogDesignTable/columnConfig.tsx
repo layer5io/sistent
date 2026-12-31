@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { MUIDataTableColumn, MUIDataTableMeta } from '@sistent/mui-datatables';
+import type { MUIDataTableColumn, MUIDataTableMeta } from 'mui-datatables';
 import { FacebookShareButton, LinkedinShareButton, TwitterShareButton } from 'react-share';
 import { iconMedium } from '../../constants/iconsSizes';
 import {
@@ -16,7 +16,7 @@ import {
 import { downloadPattern } from '../CatalogDetail/helper';
 import { Pattern } from '../CustomCatalog/CustomCard';
 import { ConditionalTooltip } from '../Helpers/CondtionalTooltip';
-import { ColView } from '../Helpers/ResponsiveColumns/responsive-coulmns.tsx/responsive-column';
+import { ColView } from '../Helpers/ResponsiveColumns/responsive-columns/responsive-column';
 import { DataTableEllipsisMenu } from '../ResponsiveDataTable';
 import AuthorCell from './AuthorCell';
 import { getColumnValue } from './helper';

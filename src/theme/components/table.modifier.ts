@@ -22,7 +22,7 @@ const MuiTableCell: Components<Theme>['MuiTableCell'] = {
     root: ({ theme }) => {
       return {
         borderBottom: `1px solid ${theme.palette.icon.disabled}`,
-        backgroundColor: 'transparent !important'
+        backgroundColor: 'transparent'
       };
     },
     head: {
@@ -89,11 +89,24 @@ const MuiTableSortLabel: Components<Theme>['MuiTableSortLabel'] = {
   }
 };
 
-const MUIDataTableSelectCell: Components<Theme>['MUIDataTableSelectCell'] = {
+// `@types/mui-datatables` declares `MUIDataTableSelectCell` by augmenting the
+// `@mui/material` it depends on (v5, installed nested under it), so the key never
+// reaches the `Components` of the MUI this package builds against. The slot
+// renders a table cell and takes the same overrides, so it is typed as one.
+const MUIDataTableSelectCell: Components<Theme>['MuiTableCell'] = {
   styleOverrides: {
-    root: {
-      backgroundColor: 'transparent'
-    }
+    root: ({ theme }) => ({
+      backgroundColor: theme.palette.background.constant?.table || theme.palette.background.paper,
+      '.MuiTableRow-root:hover &': {
+        backgroundImage: `linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})`
+      },
+      '&.MuiTableCell-head': {
+        backgroundColor:
+          theme.palette.mode === 'dark'
+            ? theme.palette.background.card
+            : theme.palette.background.surfaces || theme.palette.background.paper
+      }
+    })
   }
 };
 

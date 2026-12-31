@@ -11,8 +11,8 @@ import {
   filterReducer
 } from '../../utils/typing.state';
 import { getFilters } from '../../utils/typing.utils';
-import TypingFilterInput from './TypingFIlterInput';
-import { TypingFilters } from './TypingFIlters';
+import TypingFilterInput from './TypingFilterInput';
+import { TypingFilters } from './TypingFilters';
 import { TypingFilterValueSuggestions } from './TypingFilterSuggestions';
 
 interface TypingFilterType {
@@ -158,7 +158,7 @@ export function TypingFilter({ filterSchema, handleFilter, autoFilter = false }:
         {({ TransitionProps }) => {
           return (
             <Fade {...TransitionProps} timeout={100}>
-              <ClickAwayListener onKeydown onClickAway={handleClickAway}>
+              <ClickAwayListener onClickAway={handleClickAway}>
                 <div
                   style={{
                     width: inputFieldRef.current ? inputFieldRef.current.clientWidth : 0

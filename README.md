@@ -16,7 +16,9 @@ Before you begin, ensure you have the following installed on your system:
 
 ### How to get started
 
-Make sure you have `npm` on `node@16` and above. The CI workflows checks for in `node@16`, `node@18` and `node@20`
+Develop on a Node version that CI actually tests. The tested versions are the `node-version` matrix
+in [`.github/workflows/node-checks.yml`](.github/workflows/node-checks.yml) - read them there rather
+than from a copy that can drift.
 
 <div>&nbsp;</div>
 
@@ -57,6 +59,12 @@ To run tests:
 ```
 make tests
 ```
+
+### Which build your project gets
+
+The package ships a CommonJS build and an ES module build of the same code. Bundlers, Node.js and
+Jest all use the CommonJS build, so the data table and the components around it share one copy of
+Material UI. You do not need to configure anything.
 
 ### Continuous Integration
 

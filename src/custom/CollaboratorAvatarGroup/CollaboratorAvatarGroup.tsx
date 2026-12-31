@@ -144,20 +144,9 @@ const CollaboratorAvatarGroup = ({
           return (
             <CustomTooltip
               key={clientID}
-              componentsProps={{
-                tooltip: {
-                  sx: {
-                    background: theme.palette.background.paper,
-                    color: theme.palette.text.primary,
-                    boxShadow: theme.shadows[4]
-                  }
-                },
-                arrow: {
-                  sx: {
-                    color: theme.palette.background.paper
-                  }
-                }
-              }}
+              // The surface is deliberately inherited from `CustomTooltip`'s own
+              // default: no other call site overrides it, and `background.paper`
+              // is not a sistent token.
               title={
                 <div style={{ display: 'flex', justifyContent: 'center', flexDirection: 'column' }}>
                   <Typography
@@ -194,7 +183,8 @@ const CollaboratorAvatarGroup = ({
                 alt={user.name}
                 src={user.avatarUrl}
                 borderColor={user.borderColor}
-                imgProps={{ referrerPolicy: 'no-referrer' }}
+                // MUI replaced `imgProps` with the `img` slot.
+                slotProps={{ img: { referrerPolicy: 'no-referrer' } }}
                 onClick={() => openInNewTab(`${providerUrl}/user/${user.userId}`)}
               />
             </CustomTooltip>
@@ -243,7 +233,8 @@ const CollaboratorAvatarGroup = ({
                     alt={user.name}
                     src={user.avatarUrl}
                     borderColor={user.borderColor}
-                    imgProps={{ referrerPolicy: 'no-referrer' }}
+                    // MUI replaced `imgProps` with the `img` slot.
+                    slotProps={{ img: { referrerPolicy: 'no-referrer' } }}
                   />
                   <UserName variant="body1">{user.name}</UserName>
                 </PopupAvatarWrapper>
