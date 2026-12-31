@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { Collapse, List, ListItemText } from '../../base';
+import { Box, Collapse, List, ListItemText } from '../../base';
 import { InfoTooltip } from '../CustomTooltip';
 import { SideContainer, SideTitleButton } from './style';
 
@@ -26,24 +26,36 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
 }) => {
   return (
     <SideContainer>
-      <SideTitleButton onClick={onToggle}>
-        <ListItemText
-          // MUI replaced `primaryTypographyProps` with the `primary` slot, and
-          // Typography no longer takes system props outside `sx`.
-          slotProps={{
-            primary: {
-              variant: 'h6',
-              sx: {
-                fontWeight: 'bold',
-                fontFamily: 'inherit'
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          width: '100%',
+          backgroundColor: (theme) => theme.palette.background.surfaces,
+          borderRadius: '0.5rem',
+          marginTop: '2px',
+          paddingRight: '0.5rem'
+        }}
+      >
+        <SideTitleButton onClick={onToggle} sx={{ flex: 1, marginTop: 0, width: 'auto' }}>
+          <ListItemText
+            // MUI replaced `primaryTypographyProps` with the `primary` slot, and
+            // Typography no longer takes system props outside `sx`.
+            slotProps={{
+              primary: {
+                variant: 'h6',
+                sx: {
+                  fontWeight: 'bold',
+                  fontFamily: 'inherit'
+                }
               }
-            }
-          }}
-          primary={title}
-        />
+            }}
+            primary={title}
+          />
+          {isOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+        </SideTitleButton>
         <InfoTooltip helpText={tooltip} />
-        {isOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-      </SideTitleButton>
+      </Box>
       <Collapse
         sx={{ width: '100%', fontFamily: 'inherit' }}
         in={isOpen}
