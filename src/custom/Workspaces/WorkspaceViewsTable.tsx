@@ -141,18 +141,12 @@ const WorkspaceViewsTable: React.FC<ViewsTableProps> = ({
         sort: false,
         searchable: false,
         customBodyRender: (value: string, tableMeta: MUIDataTableMeta) => {
-          const getValidColumnValue = (
-            rowData: any,
-            columnName: string,
-            columns: MUIDataTableColumn[]
-          ) => {
-            const columnIndex = columns.findIndex((column: any) => column.name === columnName);
-            return rowData[columnIndex];
-          };
+          // There is no `userId` column, so it is read from the row, as the visibility column does.
+          const authorId = tableMeta.tableData[tableMeta.rowIndex]?.userId;
           return (
             <Box sx={{ '& > img': { mr: 2, flexShrink: 0 } }}>
               <UserTableAvatarInfo
-                userId={getValidColumnValue(tableMeta.rowData, 'userId', columns)}
+                userId={authorId}
                 userName={`${tableMeta.rowData[4]} ${tableMeta.rowData[5]}`}
                 userEmail={tableMeta.rowData[3]}
                 profileUrl={value}

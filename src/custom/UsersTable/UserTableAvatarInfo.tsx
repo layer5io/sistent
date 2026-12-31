@@ -19,6 +19,10 @@ const UserTableAvatarInfo: React.FC<UserTableAvatarInfoProps> = ({
 }): JSX.Element => {
   const theme = useTheme();
   const handleProfileClick = (): void => {
+    // Without an id there is no profile to open, only /user/undefined.
+    if (!userId) {
+      return;
+    }
     window.open(`${MESHERY_CLOUD_PROD}/user/${userId}`);
   };
 
