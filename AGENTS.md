@@ -101,6 +101,18 @@ Keep that peer list in step with the enforced set in the test above. Use the
 Known live instance: [#1735](https://github.com/layer5io/sistent/issues/1735) (`date-fns` in
 `src/custom/UniversalFilter.tsx`).
 
+## Bundlers get the CommonJS build, on purpose
+
+`main` and `module` both name `dist/index.js`. Do not point `module` at `dist/index.mjs`, or add an
+`exports` map that offers it, while `@sistent/mui-datatables` ships CommonJS only: the ESM build
+loads Material UI's ESM copy and the data table its CommonJS copy, so their React contexts differ.
+A `TableCell` from sistent in a column's `customHeadRender` then renders as a plain `<td>`, as it did
+in 0.25.1. [`src/__testing__/esmBundleLoads.test.ts`](src/__testing__/esmBundleLoads.test.ts) guards it.
+
+`dist/index.mjs` still ships. A default import of a CommonJS-only package there is its whole exports
+object, even when it sets `__esModule`, so unwrap `.default` as `src/custom/ResponsiveDataTable.tsx`
+does; the build succeeds either way and only rendering fails.
+
 ## A type in the public API needs a real dependency, not a devDependency
 
 The runtime bundle and the declaration bundle disagree about externals. `tsup` inlines

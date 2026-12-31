@@ -69,3 +69,4 @@ jobs:
         with:
           repo-token: ${{ github.token }}
           pr-number: ${{ steps.pr.outputs.number }}
+          dot: true   # also match paths that start with a dot, such as .github/ (#1965)

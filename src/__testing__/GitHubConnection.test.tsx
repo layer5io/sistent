@@ -1,5 +1,5 @@
 import { Key } from '@meshery/schemas/permissions';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import {
   GITHUB_IMPORT_CONNECT_WIZARD_STEPS,
@@ -1542,14 +1542,96 @@ describe('GitHubFileTree', () => {
     expect(picked()).toEqual([]);
   });
 
-  it('keeps at most one file in single-select mode and offers no folder selection', () => {
-    withTheme(<TreeHarness singleSelect />);
-    expect(screen.queryByRole('checkbox', { name: /select every file/i })).toBeNull();
-    fireEvent.click(fileBox('app.yaml'));
-    fireEvent.click(fileBox('notes.md'));
-    expect(picked()).toEqual(['deploy/notes.md']);
-    fireEvent.click(fileBox('notes.md'));
-    expect(picked()).toEqual([]);
+  describe('single-select as an ARIA tree', () => {
+    const item = (name: string) => screen.getByRole('treeitem', { name: new RegExp(`^${name}`) });
+
+    it('renders treeitems with no checkbox, and no multiselectable tree', () => {
+      withTheme(<TreeHarness singleSelect />);
+      const tree = screen.getByRole('tree', { name: 'Repository files' });
+      expect(tree.hasAttribute('aria-multiselectable')).toBe(false);
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
+
+      const folder = item('deploy');
+      expect(folder.getAttribute('aria-expanded')).toBe('true');
+      expect(folder.hasAttribute('aria-selected')).toBe(false);
+      expect(folder.getAttribute('aria-level')).toBe('1');
+      expect(within(folder).getByRole('group')).toBeTruthy();
+      expect(item('app.yaml').getAttribute('aria-selected')).toBe('false');
+      expect(item('app.yaml').getAttribute('aria-level')).toBe('2');
+      expect(item('svc.YML').getAttribute('aria-posinset')).toBe('2');
+      expect(item('svc.YML').getAttribute('aria-setsize')).toBe('3');
+    });
+
+    const choose = (id: string) =>
+      fireEvent.click(screen.getByTestId(`github-file-tree-item-${id}`));
+
+    it('keeps at most one file, and choosing the selected file again clears it', () => {
+      withTheme(<TreeHarness singleSelect />);
+      choose('deploy/app.yaml');
+      expect(item('app.yaml').getAttribute('aria-selected')).toBe('true');
+      choose('deploy/notes.md');
+      expect(picked()).toEqual(['deploy/notes.md']);
+      expect(item('app.yaml').getAttribute('aria-selected')).toBe('false');
+      choose('deploy/notes.md');
+      expect(picked()).toEqual([]);
+    });
+
+    it('expands and collapses a folder from its row, reporting it on the folder', () => {
+      withTheme(<TreeHarness singleSelect />);
+      fireEvent.click(screen.getByTestId('github-file-tree-item-deploy'));
+      expect(item('deploy').getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText('app.yaml')).toBeNull();
+      expect(picked()).toEqual([]);
+    });
+
+    it('keeps one tab stop that moves with focus, starting on the selected file', () => {
+      withTheme(<TreeHarness singleSelect selected={['deploy/svc.YML']} />);
+      const stops = screen.getAllByRole('treeitem').filter((each) => each.tabIndex === 0);
+      expect(stops.map((each) => each.getAttribute('aria-posinset'))).toEqual(['2']);
+      expect(stops[0].textContent).toMatch(/^svc\.YML/);
+
+      act(() => item('notes.md').focus());
+      expect(item('notes.md').tabIndex).toBe(0);
+      expect(item('svc.YML').tabIndex).toBe(-1);
+    });
+
+    it('moves, expands and selects from the keyboard', () => {
+      withTheme(<TreeHarness singleSelect />);
+      const tree = screen.getByRole('tree');
+      const press = (key: string) => fireEvent.keyDown(document.activeElement ?? tree, { key });
+      act(() => item('deploy').focus());
+
+      press('ArrowDown');
+      expect(document.activeElement).toBe(item('app.yaml'));
+      press('Enter');
+      expect(picked()).toEqual(['deploy/app.yaml']);
+      press('Enter');
+      expect(picked()).toEqual([]);
+      press(' ');
+      expect(picked()).toEqual(['deploy/app.yaml']);
+
+      press('ArrowLeft');
+      expect(document.activeElement).toBe(item('deploy'));
+      press('ArrowLeft');
+      expect(item('deploy').getAttribute('aria-expanded')).toBe('false');
+      press('ArrowRight');
+      expect(item('deploy').getAttribute('aria-expanded')).toBe('true');
+      press('ArrowRight');
+      expect(document.activeElement).toBe(item('app.yaml'));
+
+      press('End');
+      expect(document.activeElement).toBe(item('chart.tgz'));
+      press('ArrowDown');
+      expect(document.activeElement).toBe(item('chart.tgz'));
+      press('Home');
+      expect(document.activeElement).toBe(item('deploy'));
+    });
+
+    it('announces an earlier import outcome in the item name', () => {
+      withTheme(<TreeHarness singleSelect />);
+      expect(item('chart.tgz').textContent).toMatch(/Not a chart archive/);
+    });
   });
 
   it('wires every expanded folder to exactly one group, across trees and ids with spaces', () => {

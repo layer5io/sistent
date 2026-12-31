@@ -1,4 +1,5 @@
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import CheckIcon from '@mui/icons-material/Check';
 import { MouseEvent, useState } from 'react';
 import { Button, Menu, MenuItem } from '../../base';
 import { iconXSmall } from '../../constants/iconsSizes';
@@ -104,15 +105,24 @@ const VisibilityChipMenu: React.FC<VisibilityChipMenuProps> = ({
     }
     close(e);
   };
+  const CurrentIcon = options?.find(([visibility]) => visibility === value)?.[1];
 
   return (
     <>
       <StyledButton
         disabled={!enabled}
         onClick={handleOpen}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Visibility: ${value}${enabled ? ', change visibility' : ''}`}
         data-testid={`design-visibility-${value.toLowerCase()}`}
       >
         <StyledDiv enabled={enabled}>
+          {CurrentIcon && (
+            <span aria-hidden="true" style={{ display: 'flex', marginRight: '0.3rem' }}>
+              <CurrentIcon width={14} height={14} />
+            </span>
+          )}
           <span style={{ fontSize: '0.85rem' }}>{value}</span>
           {enabled && <ArrowDropDownIcon style={{ ...iconXSmall }} />}
         </StyledDiv>
@@ -131,6 +141,9 @@ const VisibilityChipMenu: React.FC<VisibilityChipMenuProps> = ({
         {options?.map(([visibility, Icon], index) => (
           <StyledMenuItem
             key={index}
+            selected={visibility === value}
+            role="menuitemradio"
+            aria-checked={visibility === value}
             data-testid={`visibility-toggle-${visibility.toLowerCase()}`}
             onClick={(e) => handleChange(e, visibility)}
           >
@@ -138,6 +151,15 @@ const VisibilityChipMenu: React.FC<VisibilityChipMenuProps> = ({
               <Icon width={16} height={16} />
             </StyledIcon>
             {visibility}
+            {visibility === value && (
+              <span
+                aria-hidden="true"
+                data-testid="visibility-selected-check"
+                style={{ display: 'flex', marginLeft: 'auto', paddingLeft: '0.5rem' }}
+              >
+                <CheckIcon style={{ ...iconXSmall }} />
+              </span>
+            )}
           </StyledMenuItem>
         ))}
       </StyledMenu>
