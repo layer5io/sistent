@@ -225,6 +225,19 @@ export interface ShareModalTeamSharing {
 const serverSharePermission = (resource: SelectedResource | undefined): boolean | undefined =>
   resource?.canShare ?? (resource?.canEdit === false ? false : undefined);
 
+const getVisibilityErrorDetail = (error: unknown): string => {
+  if (typeof error === 'string') {
+    return error;
+  }
+
+  if (!error || typeof error !== 'object') {
+    return '';
+  }
+
+  const nestedError = 'error' in error ? error.error : undefined;
+  return typeof nestedError === 'string' ? nestedError : '';
+};
+
 export interface ShareModalProps {
   /** Function to close the share modal */
   handleShareModalClose: () => void;
@@ -238,6 +251,11 @@ export interface ShareModalProps {
   fetchAccessActors: () => Promise<User[]>;
   /** Optional URL of the host application. Defaults to `null` if not provided */
   hostURL?: string | null;
+  /**
+   * Updates the resource's visibility. Return an empty `error` string on success.
+   * A nonempty `error` is shown in the failure notification and leaves the displayed
+   * visibility unchanged.
+   */
   handleUpdateVisibility: (value: string) => Promise<{ error: string }>;
   /**
    * @deprecated Unused - never read. The component defines its own
@@ -581,41 +599,35 @@ const ShareModal: React.FC<ShareModalProps> = ({
     }
   };
 
-  /* eslint-disable @typescript-eslint/no-explicit-any */
-  const notifyVisibilityChange = (res: any, value: any) => {
-    const UPDATE_VISIBILITY_MSG = Array.isArray(selectedResource)
-      ? `${startCase(dataName)}s (${selectedResource.length}) are now ${value}`
-      : `${startCase(dataName)} '${selectedResource.name}' is now ${value}`;
-    const FAILED_TO_UPDATE_VISIBILITY_MSG = `Failed to update visibility. ${res?.error?.error || ''}`;
-
-    if (!res.error) {
-      notify({
-        message: UPDATE_VISIBILITY_MSG,
-        event_type: 'success'
-      });
-    } else {
-      notify({
-        message: FAILED_TO_UPDATE_VISIBILITY_MSG,
-        event_type: 'error'
-      });
-    }
-  };
-
-  const updateVisisbility = async (event: SelectChangeEvent<unknown>) => {
+  const updateVisibility = async (event: SelectChangeEvent<unknown>) => {
     const value = event.target.value as string;
 
-    if (value == resourceVisibility) {
-      console.error('visibility is already ', value);
+    if (value === resourceVisibility) {
       return;
     }
 
     try {
       setUpdatingVisibility(true);
-      const res = await handleUpdateVisibility(value);
-      notifyVisibilityChange(res, value);
-      if (!res?.error) {
-        setVisibility(value);
+      const { error } = await handleUpdateVisibility(value);
+
+      if (error) {
+        const detail = getVisibilityErrorDetail(error);
+        notify({
+          message: detail
+            ? `Failed to update visibility. ${detail}`
+            : 'Failed to update visibility.',
+          event_type: 'error'
+        });
+        return;
       }
+
+      setVisibility(value);
+      notify({
+        message: Array.isArray(selectedResource)
+          ? `${startCase(dataName)}s (${selectedResource.length}) are now ${value}`
+          : `${startCase(dataName)} '${selectedResource.name}' is now ${value}`,
+        event_type: 'success'
+      });
     } finally {
       setUpdatingVisibility(false);
     }
@@ -779,7 +791,7 @@ const ShareModal: React.FC<ShareModalProps> = ({
                         open={openMenu}
                         onClose={handleMenuClose}
                         onOpen={() => setMenu(true)}
-                        onChange={updateVisisbility}
+                        onChange={updateVisibility}
                         disabled={!userCanManageAccess || isUpdatingVisibility}
                       >
                         {Object.values(SHARE_MODE).map((option) => (

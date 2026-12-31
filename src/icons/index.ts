@@ -51,6 +51,7 @@ export * from './Configuration';
 export * from './ContentClassIcons';
 export * from './ContentFilter';
 export * from './Copy';
+export * from './createIcon';
 export * from './CreateNew';
 export * from './Credential';
 export * from './CrossCircle';
