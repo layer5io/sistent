@@ -126,11 +126,23 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
   // Stable ref to avoid re-triggering the effect on every state update
   const checkedRef = useRef<Set<string>>(new Set());
 
+  // Bumped whenever the permission key changes and on unmount. A check that
+  // started under an older generation discards its results.
+  const generationRef = useRef(0);
+
+  // Number of checks in flight for the current generation.
+  const inFlightRef = useRef(0);
+
   // Reset caches when the permission requirement changes so stale results
   // from a previous key are never served.
   useEffect(() => {
     checkedRef.current.clear();
+    inFlightRef.current = 0;
     setCheckedOrgs(new Map());
+    setIsChecking(false);
+    return () => {
+      generationRef.current += 1;
+    };
   }, [permissionKey]);
 
   const checkOrgs = useCallback(async () => {
@@ -143,6 +155,8 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
 
     if (orgsToCheck.length === 0) return;
 
+    const generation = generationRef.current;
+    inFlightRef.current += 1;
     setIsChecking(true);
 
     // Mark these as being checked to prevent duplicate requests
@@ -156,6 +170,10 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
         return { orgId: org.id, hasPermission: orgHasPermission(keys, permissionKey) };
       })
     );
+
+    // The key changed or the hook unmounted while these were in flight:
+    // they answer for a key that no longer applies.
+    if (generation !== generationRef.current) return;
 
     setCheckedOrgs((prev) => {
       const next = new Map(prev);
@@ -171,7 +189,8 @@ export const useAccessibleOrgs = <T extends { id?: string }>({
       return next;
     });
 
-    setIsChecking(false);
+    inFlightRef.current -= 1;
+    if (inFlightRef.current === 0) setIsChecking(false);
   }, [allOrgs, orgsLoaded, permissionKey, currentOrgId, triggerGetKeys]);
 
   useEffect(() => {
