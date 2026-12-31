@@ -113,6 +113,11 @@ in 0.25.1. [`src/__testing__/esmBundleLoads.test.ts`](src/__testing__/esmBundleL
 object, even when it sets `__esModule`, so unwrap `.default` as `src/custom/ResponsiveDataTable.tsx`
 does; the build succeeds either way and only rendering fails.
 
+`billboard.js` is the exception worth knowing: required from the CommonJS build it resolves to
+`billboard.pkgd.js`, a prebuilt file with core-js polyfills inside. `src/custom/BBChart/BBChart.tsx`
+loads it with `import()`, which resolves to its ES modules from either build, and registers every
+chart type itself because the ES modules register none. Keep any other use of it `import type`.
+
 ## A type in the public API needs a real dependency, not a devDependency
 
 The runtime bundle and the declaration bundle disagree about externals. `tsup` inlines
