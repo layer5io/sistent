@@ -137,7 +137,8 @@ const subscribeToRoomActivity = async (
   onUserMapChange: (userMap: UserMapping) => void,
   providerUrl: string,
   getUserProfile: () => Promise<{ data: UserProfile }>,
-  getUserAccessToken: () => Promise<{ data: string }>
+  getUserAccessToken: () => Promise<{ data: string }>,
+  isCancelled: () => boolean
 ): Promise<void> => {
   if (!providerUrl || !getUserProfile || !getUserAccessToken) {
     console.warn('Missing required parameters for subscription');
@@ -150,6 +151,9 @@ const subscribeToRoomActivity = async (
       getUserProfile,
       getUserAccessToken
     });
+
+    // The hook may have been cleaned up while the profile and token were loading
+    if (isCancelled()) return;
 
     // Create the websocket connection with proper headers
     const ws = new WebSocket(config.signalingUrl[0], ['auth', config.authToken]);
@@ -196,6 +200,8 @@ export const useRoomActivity = (
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     // -> all parameters check
     if (providerUrl && getUserProfile && getUserAccessToken) {
       subscribeToRoomActivity(
@@ -203,16 +209,19 @@ export const useRoomActivity = (
         setAllRoomsUserMapping,
         providerUrl,
         getUserProfile,
-        getUserAccessToken
+        getUserAccessToken,
+        () => cancelled
       );
     }
 
-    const ws = wsRef.current;
-
     return () => {
+      cancelled = true;
+      // Read the ref here: the socket is only set once the async connect finishes
+      const ws = wsRef.current;
       if (ws) {
         console.log('closing websocket', ws);
         ws.close();
+        wsRef.current = null;
       }
     };
   }, [providerUrl, getUserProfile, getUserAccessToken]);
