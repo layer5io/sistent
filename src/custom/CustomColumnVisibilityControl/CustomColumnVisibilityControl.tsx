@@ -7,6 +7,7 @@ import { ClickAwayListener } from '../../base/ClickAwayListener';
 import { FormControlLabel } from '../../base/FormControlLabel';
 import { ColumnIcon } from '../../icons';
 import { useTheme } from '../../theme';
+import { getColumnKey } from '../Helpers/columnKey';
 import PopperListener from '../PopperListener';
 import { TooltipIcon } from '../TooltipIconButton';
 
@@ -23,6 +24,7 @@ export interface CustomColumnVisibilityControlProps {
 export interface CustomColumn {
   name: string;
   label: string;
+  columnKey?: string;
 }
 
 export function CustomColumnVisibilityControl({
@@ -52,12 +54,13 @@ export function CustomColumnVisibilityControl({
 
   const handleColumnVisibilityChange = (
     e: React.ChangeEvent<HTMLInputElement>,
-    columnName: string
+    columnKey: string
   ) => {
     e.stopPropagation();
+    const { checked } = e.target;
     customToolsProps.setColumnVisibility((prevState) => ({
       ...prevState,
-      [columnName]: e.target.checked
+      [columnKey]: checked
     }));
   };
 
@@ -106,12 +109,12 @@ export function CustomColumnVisibilityControl({
                 >
                   {columns.map((col) => (
                     <FormControlLabel
-                      key={col.name}
+                      key={getColumnKey(col)}
                       control={
                         <Checkbox
-                          checked={customToolsProps.columnVisibility[col.name]}
+                          checked={customToolsProps.columnVisibility[getColumnKey(col)]}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                            handleColumnVisibilityChange(e, col.name)
+                            handleColumnVisibilityChange(e, getColumnKey(col))
                           }
                         />
                       }
