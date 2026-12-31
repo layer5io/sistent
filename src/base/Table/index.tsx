@@ -1,5 +1,4 @@
-import { TableProps } from '@mui/material';
-import Table from './Table';
+import Table, { type TableProps, type TableVariant } from './Table';
 
 export { Table };
-export type { TableProps };
+export type { TableProps, TableVariant };
