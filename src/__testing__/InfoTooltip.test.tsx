@@ -28,17 +28,29 @@ describe('InfoTooltip', () => {
     expect(await screen.findByRole('tooltip')).not.toBeNull();
   });
 
-  it('can be nested inside a native button without invalid HTML nesting', () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  it('works as a sibling control next to a native button without triggering it', () => {
+    const onTabClick = jest.fn();
     renderWithTheme(
-      <button type="button">
-        Tab Label <InfoTooltip helpText="Tab help text" />
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        <button type="button" onClick={onTabClick}>
+          Tab Label
+        </button>
+        <InfoTooltip helpText="Tab help text" />
+      </div>
     );
 
-    expect(screen.getByRole('button', { name: 'Tab help text' }).tagName).toBe('SPAN');
-    expect(consoleError).not.toHaveBeenCalled();
-    consoleError.mockRestore();
+    const tabButton = screen.getByRole('button', { name: 'Tab Label' });
+    const infoTrigger = screen.getByRole('button', { name: 'Tab help text' });
+
+    expect(tabButton.contains(infoTrigger)).toBe(false);
+    expect(infoTrigger.tagName).toBe('SPAN');
+
+    fireEvent.click(infoTrigger);
+    fireEvent.keyDown(infoTrigger, { key: 'Enter' });
+    fireEvent.keyUp(infoTrigger, { key: 'Enter' });
+    fireEvent.keyDown(infoTrigger, { key: ' ' });
+    fireEvent.keyUp(infoTrigger, { key: ' ' });
+    expect(onTabClick).not.toHaveBeenCalled();
   });
 
   it('inherits color from its parent container', () => {
@@ -70,11 +82,16 @@ describe('InfoTooltip', () => {
     ).not.toBeNull();
   });
 
-  it('uses custom aria-label when provided', () => {
+  it('uses custom aria-label when provided and preserves it after opening on focus', async () => {
     renderWithTheme(
       <InfoTooltip helpText={<div>Complex React Node</div>} aria-label="Custom help label" />
     );
 
+    const trigger = screen.getByRole('button', { name: 'Custom help label' });
+    await act(async () => {
+      trigger.focus();
+    });
+    expect(await screen.findByRole('tooltip')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Custom help label' })).not.toBeNull();
   });
 

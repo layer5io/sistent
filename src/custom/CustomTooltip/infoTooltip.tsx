@@ -25,7 +25,7 @@ const InfoTooltip = ({
       : 'More information');
 
   return (
-    <CustomTooltip title={helpText} {...props}>
+    <CustomTooltip title={helpText} describeChild {...props}>
       <ButtonBase
         component="span"
         aria-label={accessibleName}
