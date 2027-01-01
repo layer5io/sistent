@@ -260,7 +260,7 @@ describe('the published type surface only names packages a consumer installs', (
       'still needs its %s optional-peer exemption - delete it here once resolved',
       (name) => {
         // Two ways the entry can go stale, and both have to fail loudly: the
-        // type surface stops naming it (#1749 lands), or the peer stops being
+        // type surface stops naming it (as #1749 did), or the peer stops being
         // optional - either way the exemption is hiding nothing and must go.
         expect(referenced).toContain(name);
         expect(optionalPeers).toContain(name);
