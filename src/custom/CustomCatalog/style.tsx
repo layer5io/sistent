@@ -1,6 +1,6 @@
-import { styled, Typography } from '@mui/material';
-import { accentGrey, DARK_PRIMARY_COLOR, GRAY97, WHITESMOKE } from '../../theme';
-import { charcoal, DARK_TEAL, SNOW_WHITE } from '../../theme/colors/colors';
+import { Typography } from '@mui/material';
+import { accentGrey, DARK_PRIMARY_COLOR, GRAY97, styled, WHITESMOKE } from '../../theme';
+import { charcoal } from '../../theme/colors/colors';
 
 type DesignCardProps = {
   outerStyles: React.CSSProperties;
@@ -130,13 +130,12 @@ export const DesignType = styled('span')(({ theme }) => ({
   borderRadius: '0 1rem 0 2rem',
   zIndex: 5
 }));
-export const MetricsCount = styled('p')(({ theme }) => ({
+export const MetricsCount = styled('p')(() => ({
   fontSize: '1rem',
   textTransform: 'capitalize',
   margin: '0rem',
   lineHeight: '1.5',
   textAlign: 'center',
-  color: theme.palette.mode === 'light' ? DARK_TEAL : SNOW_WHITE,
   fontWeight: '600'
 }));
 type DesignNameProps = {
@@ -170,9 +169,10 @@ export const MetricsContainerFront = styled('div')<MetricsProps>(({ isDetailed, 
   display: 'flex',
   justifyContent: 'space-around',
   fontSize: '0.2rem',
-  color: theme.palette.mode === 'light' ? 'rgba(26, 26, 26, .8)' : theme.palette.text.default,
   padding: '0.9rem 0.1rem',
-  background: theme.palette.mode === 'light' ? '#E7EFF3' : DARK_TEAL,
+  ...(theme.palette.surface?.primary && theme.palette.text.default
+    ? { background: theme.palette.surface.primary, color: theme.palette.text.default }
+    : { background: theme.palette.background.default, color: theme.palette.text.primary }),
   ...(isDetailed && {
     position: 'absolute',
     bottom: '0px'
@@ -189,9 +189,14 @@ export const MetricsDiv = styled('div')(() => ({
   alignItems: 'center',
   gap: '4px',
   fontSize: '0.2rem',
-  color: 'rgba(26, 26, 26, .8)',
   margin: '0rem',
-  padding: '0.1rem'
+  padding: '0.1rem',
+  '& > svg > path': {
+    fill: 'currentColor'
+  },
+  '& > svg > path[stroke]': {
+    stroke: 'currentColor'
+  }
 }));
 export const DesignDetailsDiv = styled('div')(() => ({
   height: 'max-content',
