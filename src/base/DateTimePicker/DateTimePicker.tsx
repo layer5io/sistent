@@ -41,12 +41,11 @@ export interface DateTimePickerProps {
   value?: Date | null;
   defaultValue?: Date | null;
   /**
-   * Trailing `...rest: never[]` rather than a named second parameter: MUI passes a
-   * validation context as the second argument, and spelling it here would make a
-   * handler that ignores it - which every call site in this repo does - the only
-   * assignable shape, rejecting the two-parameter handlers MUI's own type allows.
+   * The second argument is MUI's validation context, described locally so the
+   * optional peer is not named. This is a method signature on purpose: a
+   * function-typed property would reject handlers typed with MUI's own context type.
    */
-  onChange?: (value: Date | null, ...rest: never[]) => void;
+  onChange?(value: Date | null, context: { validationError: unknown }): void;
   disabled?: boolean;
   readOnly?: boolean;
   minDate?: Date;
