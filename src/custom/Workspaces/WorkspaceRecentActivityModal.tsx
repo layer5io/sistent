@@ -39,7 +39,9 @@ type EventData = Required<
 };
 
 /** The canonical `EventsPage`, narrowed to the fields this modal paginates on. */
-type EventsResponse = Required<Pick<CanonicalEventsPage, 'page' | 'totalCount'>> & {
+type EventsResponse = Required<Pick<CanonicalEventsPage, 'totalCount'>> & {
+  /** Omitted by servers that encode the canonical Go type, which drops a zero page. */
+  page?: CanonicalEventsPage['page'];
   data: EventData[];
 };
 
@@ -91,7 +93,8 @@ const WorkspaceRecentActivityModal: React.FC<RecentActivityModalProps> = ({
 
   // Update events when data is fetched
   useEffect(() => {
-    if (eventsData) {
+    // `data` still holds the previous page while the requested one is loading
+    if (eventsData && (eventsData.page ?? 0) === page) {
       if (page === 0) {
         setAllEvents(eventsData.data);
       } else {
@@ -99,7 +102,7 @@ const WorkspaceRecentActivityModal: React.FC<RecentActivityModalProps> = ({
       }
 
       // Check if we've loaded all events
-      setHasMore((eventsData.page + 1) * _pageSize < eventsData.totalCount);
+      setHasMore((page + 1) * _pageSize < eventsData.totalCount);
     }
   }, [eventsData, page, _pageSize]);
 
