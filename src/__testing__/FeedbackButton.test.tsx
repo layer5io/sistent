@@ -33,6 +33,8 @@ const renderFeedback = (props: Partial<FeedbackComponentProps> = {}) => {
 
 const trigger = () => screen.getByRole('button', { name: 'Feedback' });
 const message = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+// The form stays mounted while closed; it is moved off screen instead.
+const formOffset = () => getComputedStyle(trigger().nextElementSibling as Element).right;
 const type = (value: string) => fireEvent.change(message(), { target: { value } });
 
 describe('FeedbackButton message', () => {
@@ -96,13 +98,17 @@ describe('FeedbackButton message', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getByText('Submitting your feedback...')).toBeTruthy();
+    expect(formOffset()).toBe('0px');
 
     act(() => {
       jest.advanceTimersByTime(2000);
     });
     expect(screen.queryByText('Submitting your feedback...')).toBeNull();
+    expect(formOffset()).toBe('-448px');
 
-    fireEvent.click(trigger());
+    // Picking a category shows the message box without the trigger, which would
+    // reset the message itself.
+    fireEvent.click(screen.getByRole('button', { name: 'Issue' }));
     expect(message().value).toBe('');
   });
 });
