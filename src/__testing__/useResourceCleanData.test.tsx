@@ -1,5 +1,17 @@
-import { renderHook } from '@testing-library/react';
+jest.mock('../custom/ResponsiveDataTable', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+jest.mock('../custom/BBChart', () => ({
+  __esModule: true,
+  BBChart: () => null
+}));
+
+import { render, renderHook, screen } from '@testing-library/react';
+import { StatusFormatter } from '../custom/ResourceDetailFormatters/Formatter';
 import { useResourceCleanData } from '../custom/ResourceDetailFormatters/useResourceCleanData';
+import { createCustomTheme, SistentThemeProvider } from '../theme';
 
 const resourceWithStatus = (status: Record<string, unknown>) => ({
   kind: 'Node',
@@ -72,5 +84,27 @@ describe('useResourceCleanData status and conditions', () => {
       router: {} as never
     });
     expect(bare.conditions).toEqual({});
+  });
+
+  it('renders object status chips with the condition type and status', () => {
+    const { result } = renderHook(() => useResourceCleanData());
+    const clean = result.current.getResourceCleanData({
+      resource: resourceWithStatus({
+        conditions: [
+          { type: 'MemoryPressure', status: 'False' },
+          { type: 'DiskPressure', status: 'True' }
+        ]
+      }) as never,
+      activeLabels: [],
+      dispatchMsgToEditor: jest.fn(),
+      router: {} as never
+    });
+    render(
+      <SistentThemeProvider theme={createCustomTheme()}>
+        <StatusFormatter status={clean.conditions as never} />
+      </SistentThemeProvider>
+    );
+    expect(screen.getByText('MemoryPressure: False')).toBeTruthy();
+    expect(screen.getByText('DiskPressure: True')).toBeTruthy();
   });
 });

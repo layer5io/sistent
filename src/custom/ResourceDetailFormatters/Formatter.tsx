@@ -275,7 +275,7 @@ export const StatusFormatter: React.FC<StatusFormatterProps> = ({ status }) => {
       <Grid2 container spacing={1}>
         {Object.entries(status).map(([key, value]) => (
           <Grid2 key={key}>
-            <StyledChip label={value as string} size="small" />
+            <StyledChip label={`${key}: ${value}`} size="small" />
           </Grid2>
         ))}
       </Grid2>
