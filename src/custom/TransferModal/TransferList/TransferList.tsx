@@ -93,13 +93,11 @@ type Moves = Map<number, { side: Side; item: ListItemType }>;
 
 // Items the user moved stay on the side they were moved to, even when a new
 // page of either list arrives.
-function withMoves(items: ListItemType[] = [], moves: Moves, side: Side): ListItemType[] {
-  const kept = items.filter((item) => (moves.get(item.id)?.side ?? side) === side);
-  const ids = new Set(kept.map((item) => item.id));
+function withMoves(items: ListItemType[], moves: Moves, side: Side): ListItemType[] {
+  const kept = items.filter((item) => !moves.has(item.id));
   moves.forEach(({ side: movedTo, item }) => {
-    if (movedTo === side && !ids.has(item.id)) {
+    if (movedTo === side) {
       kept.push(item);
-      ids.add(item.id);
     }
   });
   return kept;
@@ -149,8 +147,6 @@ function TransferList({
 }: TransferListProps): JSX.Element {
   const [checked, setChecked] = React.useState<ListItemType[]>([]);
   const [moves, setMoves] = React.useState<Moves>(() => new Map());
-  const [leftCount, setLeftCount] = React.useState<number>(0);
-  const [rightCount, setRightCount] = React.useState<number>(0);
 
   const left = React.useMemo(
     () => withMoves(assignableData, moves, 'left'),
@@ -171,11 +167,6 @@ function TransferList({
       return next;
     });
   };
-
-  React.useEffect(() => {
-    setLeftCount(originalLeftCount);
-    setRightCount(originalRightCount);
-  }, [originalLeftCount, originalRightCount]);
 
   const leftChecked = intersection(checked, left);
   const rightChecked = intersection(checked, right);
@@ -242,31 +233,23 @@ function TransferList({
   const handleAllRight = (e: React.MouseEvent) => {
     e.stopPropagation();
     moveItems(left, 'right');
-    setLeftCount(0);
-    setRightCount((prevRightCount: number) => prevRightCount + leftCount);
   };
 
   const handleCheckedRight = (e: React.MouseEvent) => {
     e.stopPropagation();
     moveItems(leftChecked, 'right');
     setChecked(not(checked, leftChecked));
-    setLeftCount((prevLeftCount: number) => prevLeftCount - leftChecked.length);
-    setRightCount((prevRightCount: number) => prevRightCount + leftChecked.length);
   };
 
   const handleCheckedLeft = (e: React.MouseEvent) => {
     e.stopPropagation();
     moveItems(rightChecked, 'left');
     setChecked(not(checked, rightChecked));
-    setRightCount((prevRightCount: number) => prevRightCount - rightChecked.length);
-    setLeftCount((prevLeftCount: number) => prevLeftCount + rightChecked.length);
   };
 
   const handleAllLeft = (e: React.MouseEvent) => {
     e.stopPropagation();
     moveItems(right, 'left');
-    setRightCount(0);
-    setLeftCount((prevLeftCount: number) => prevLeftCount + rightCount);
   };
 
   const customList = (
@@ -361,8 +344,7 @@ function TransferList({
             size="small"
             onClick={handleAllRight}
             disabled={
-              !rightPermission ||
-              (rightPermission && (left?.length === 0 || left.length < leftCount))
+              !rightPermission || left.length === 0 || assignableData.length < originalLeftCount
             }
             aria-label="move all right"
           >
@@ -393,7 +375,8 @@ function TransferList({
             onClick={handleAllLeft}
             disabled={
               !leftPermission ||
-              (leftPermission && (right?.length === 0 || right.length < rightCount))
+              right.length === 0 ||
+              originalAssignedData.length < originalRightCount
             }
             aria-label="move all left"
           >

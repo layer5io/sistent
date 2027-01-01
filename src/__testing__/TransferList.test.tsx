@@ -61,7 +61,7 @@ const pagedTransferList = (
       transferComponentType={TRANSFER_COMPONET.OTHER}
       assignablePage={() => {}}
       assignedPage={() => {}}
-      originalLeftCount={5}
+      originalLeftCount={assignable.length}
       originalRightCount={2}
       leftPermission
       rightPermission
@@ -144,5 +144,26 @@ describe('TransferList', () => {
     expect(screen.getByText('Available Environments (2)')).toBeTruthy();
     expect(screen.getByText('Assigned Environments (2)')).toBeTruthy();
     expect(lastAssigned(onAssigned)).toEqual(['env-c', 'env-a']);
+    expect(screen.getByLabelText('move all right').hasAttribute('disabled')).toBe(false);
+    expect(screen.getByLabelText('move all left').hasAttribute('disabled')).toBe(true);
+
+    rerender(pagedTransferList([A, B, E], [C, D], onAssigned));
+    expect(screen.getByLabelText('move all left').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('appends returning items in move order for selected and bulk transfers', () => {
+    const onAssigned = jest.fn();
+    render(pagedTransferList([A, B], [C, D], onAssigned));
+
+    fireEvent.click(screen.getByText('env-c'));
+    fireEvent.click(screen.getByLabelText('move selected left'));
+    moveRight('env-a');
+    moveRight('env-c');
+    expect(lastAssigned(onAssigned)).toEqual(['env-d', 'env-a', 'env-c']);
+
+    fireEvent.click(screen.getByLabelText('move all left'));
+    expect(lastAssigned(onAssigned)).toEqual([]);
+    fireEvent.click(screen.getByLabelText('move all right'));
+    expect(lastAssigned(onAssigned)).toEqual(['env-b', 'env-d', 'env-a', 'env-c']);
   });
 });
