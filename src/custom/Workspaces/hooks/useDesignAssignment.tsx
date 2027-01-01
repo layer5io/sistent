@@ -23,7 +23,7 @@ const useDesignAssignment = ({
   useAssignDesignToWorkspaceMutation,
   useUnassignDesignFromWorkspaceMutation,
   isDesignsVisible
-}: useDesignAssignmentProps): AssignmentHookResult<Pattern> => {
+}: useDesignAssignmentProps): AssignmentHookResult<Pattern> & { assignedTotalCount: number } => {
   const [designsPage, setDesignsPage] = useState<number>(0);
   const [designsData, setDesignsData] = useState<Pattern[]>([]);
   const designsPageSize = 25;
@@ -56,6 +56,8 @@ const useDesignAssignment = ({
       skip: skipDesigns || !isDesignsVisible
     }
   );
+
+  const assignedTotalCount = Number(designsOfWorkspace?.totalCount ?? workspaceDesignsData.length);
 
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
@@ -90,7 +92,7 @@ const useDesignAssignment = ({
   };
 
   const handleAssignedPageDesign = (): void => {
-    const pagesCount = Math.ceil(Number(designsOfWorkspace?.totalCount) / designsPageSize);
+    const pagesCount = Math.ceil(assignedTotalCount / designsPageSize);
     if (designsOfWorkspacePage < pagesCount - 1) {
       setDesignsOfWorkspacePage((prevPage) => prevPage + 1);
     }
@@ -144,6 +146,7 @@ const useDesignAssignment = ({
   return {
     data: designsData,
     workspaceData: workspaceDesignsData,
+    assignedTotalCount,
     assignModal: assignDesignModal,
     handleAssignModal: handleAssignDesignModal,
     handleAssignModalClose: handleAssignDesignModalClose,

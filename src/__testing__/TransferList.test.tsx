@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { TransferList } from '../custom/TransferModal/TransferList';
 import { ListItemType, TRANSFER_COMPONET } from '../custom/TransferModal/TransferList/TransferList';
+import useDesignAssignment from '../custom/Workspaces/hooks/useDesignAssignment';
 import { SistentThemeProvider } from '../theme';
 
 const PROMETHEUS_LOGO = '/static/img/meshmodels/prometheus/color/prometheus-color.svg';
@@ -115,6 +116,47 @@ describe('TransferList', () => {
     fireEvent.error(getChipIcon('prometheus-local'));
 
     expect(getChipIcon('prometheus-local').tagName.toLowerCase()).toBe('svg');
+  });
+
+  it('does not repeat an assignment when the parent feeds it back', () => {
+    const initial: ListItemType[] = [];
+    const onAssigned = jest.fn();
+    const { rerender } = render(pagedTransferList([A], initial, onAssigned));
+    expect(onAssigned.mock.calls[0][0]).toBe(initial);
+
+    moveRight('env-a');
+    const updated = onAssigned.mock.calls[1][0];
+    expect(updated).toEqual([A]);
+    rerender(pagedTransferList([A], updated, onAssigned));
+    expect(onAssigned).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { totalCount: 1, expected: 1 },
+    { totalCount: 51, expected: 51 },
+    { totalCount: undefined, expected: 1 }
+  ])('keeps the design total ($totalCount) after a move', ({ totalCount, expected }) => {
+    const available = { designs: [{ id: 'a' }, { id: 'b' }], totalCount: 2 };
+    const workspace = { designs: [{ id: 'c' }], totalCount };
+    const query = ({ filter }: { filter?: string }, { skip }: { skip: boolean }) => ({
+      data: skip ? undefined : filter ? available : workspace
+    });
+    const { result } = renderHook(() =>
+      useDesignAssignment({
+        workspaceId: 'workspace',
+        isDesignsVisible: true,
+        useGetDesignsOfWorkspaceQuery: query,
+        useAssignDesignToWorkspaceMutation: () => [],
+        useUnassignDesignFromWorkspaceMutation: () => []
+      })
+    );
+
+    act(() => result.current.handleAssignModal());
+    act(() => {
+      result.current.handleAssignData([...result.current.workspaceData, result.current.data[0]]);
+    });
+    expect(result.current.assignedItems).toHaveLength(2);
+    expect(result.current.assignedTotalCount).toBe(expected);
   });
 
   it('keeps a move when the assigned list loads another page', () => {

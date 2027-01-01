@@ -94,13 +94,17 @@ type Moves = Map<number, { side: Side; item: ListItemType }>;
 // Items the user moved stay on the side they were moved to, even when a new
 // page of either list arrives.
 function withMoves(items: ListItemType[], moves: Moves, side: Side): ListItemType[] {
+  if (moves.size === 0) return items;
+
   const kept = items.filter((item) => !moves.has(item.id));
   moves.forEach(({ side: movedTo, item }) => {
     if (movedTo === side) {
       kept.push(item);
     }
   });
-  return kept;
+  return kept.length === items.length && kept.every((item, index) => item === items[index])
+    ? items
+    : kept;
 }
 
 function not<T>(a: T[], b: T[]): T[] {
