@@ -18,6 +18,32 @@ import React from 'react';
 const OPTIONAL_PEERS = '@mui/x-date-pickers and date-fns';
 
 /**
+ * The context MUI passes as the second `onChange` argument, mirrored locally so
+ * the optional peer is not named. The error codes are those of MUI's
+ * `DateTimeValidationError` in v9.
+ */
+interface DateTimePickerChangeContext {
+  validationError:
+    | 'invalidDate'
+    | 'disableFuture'
+    | 'disablePast'
+    | 'maxDate'
+    | 'minDate'
+    | 'shouldDisableDate'
+    | 'shouldDisableMonth'
+    | 'shouldDisableYear'
+    | 'maxTime'
+    | 'minTime'
+    | 'minutesStep'
+    | 'shouldDisableTime-hours'
+    | 'shouldDisableTime-minutes'
+    | 'shouldDisableTime-seconds'
+    | null;
+  source: 'field' | 'view' | 'unknown';
+  shortcut?: { label: string; id?: string };
+}
+
+/**
  * sistent's own props contract, deliberately not an alias of the peer's
  * `DateTimePickerProps`.
  *
@@ -41,11 +67,10 @@ export interface DateTimePickerProps {
   value?: Date | null;
   defaultValue?: Date | null;
   /**
-   * The second argument is MUI's validation context, described locally so the
-   * optional peer is not named. This is a method signature on purpose: a
-   * function-typed property would reject handlers typed with MUI's own context type.
+   * A method signature on purpose: a function-typed property would reject
+   * handlers typed with MUI's own context type.
    */
-  onChange?(value: Date | null, context: { validationError: unknown }): void;
+  onChange?(value: Date | null, context: DateTimePickerChangeContext): void;
   disabled?: boolean;
   readOnly?: boolean;
   minDate?: Date;
