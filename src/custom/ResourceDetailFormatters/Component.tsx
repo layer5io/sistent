@@ -57,8 +57,14 @@ export const PrimaryDetails: React.FC<PrimaryDetailsProps> = ({ title, value, hi
 
 export const CopyToClipboard: React.FC<CopyToClipboardProps> = ({ data }) => {
   const theme = useTheme();
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(data);
+  const copyToClipboard = async () => {
+    // navigator.clipboard is undefined outside a secure context, and the write
+    // rejects when the browser denies clipboard access.
+    try {
+      await navigator.clipboard.writeText(data);
+    } catch {
+      // Nothing to report from here; the value stays visible next to the button.
+    }
   };
 
   return (
@@ -69,7 +75,11 @@ export const CopyToClipboard: React.FC<CopyToClipboardProps> = ({ data }) => {
         cursor: 'pointer'
       }}
     >
-      <IconButton onClickCapture={copyToClipboard} style={{ paddingBlock: '4px' }}>
+      <IconButton
+        aria-label="Copy to clipboard"
+        onClickCapture={copyToClipboard}
+        style={{ paddingBlock: '4px' }}
+      >
         <CopyIcon height={20} width={20} fill={theme.palette.icon.secondary} />
       </IconButton>
     </span>
