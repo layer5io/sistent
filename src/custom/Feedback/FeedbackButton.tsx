@@ -1,5 +1,5 @@
 import Typography from '@mui/material/Typography';
-import React, { CSSProperties, FC, useState } from 'react';
+import React, { CSSProperties, FC, useEffect, useRef, useState } from 'react';
 import {
   CalenderIcon,
   CloseIcon,
@@ -109,15 +109,21 @@ export const FeedbackButton: React.FC<FeedbackComponentProps> = ({
   const [category, setCategory] = useState<FeedbackDataItem | undefined>(feedbackData[0]);
   const [messageValue, setMessageValue] = useState<string | undefined>(defaultMessage);
   const [isChecked, setIsChecked] = useState<boolean>(!!defaultMessage);
+  const closeTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(closeTimeout.current), []);
+
   const handleCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setIsChecked(event.target.checked);
   };
 
   const handleFeedback = () => {
+    // A pending close from the last submission would shut a reopened form.
+    clearTimeout(closeTimeout.current);
     setIsOpen(!isOpen);
     setCategory(feedbackData[0]);
     setSubmitted(false);
-    setMessageValue('');
+    setMessageValue(defaultMessage);
   };
 
   const handleSubmit = () => {
@@ -125,7 +131,7 @@ export const FeedbackButton: React.FC<FeedbackComponentProps> = ({
     if (messageValue && isChecked) {
       onSubmit({ label: category?.label || '', message: messageValue });
     }
-    setTimeout(() => {
+    closeTimeout.current = setTimeout(() => {
       setIsOpen(false);
       setCategory(undefined);
       setSubmitted(false);
