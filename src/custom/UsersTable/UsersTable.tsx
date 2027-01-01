@@ -169,8 +169,8 @@ const UsersTable: React.FC<UsersTableProps> = ({
           handleSuccess(`${data[4] ? data[4] : ''} ${data[5] ? data[5] : ''} removed from team`);
         })
         .catch((err: any) => {
-          const error = err.response?.data?.message || 'Failed to remove user from team';
-          if (err.response.status === 404) {
+          const error = err?.data?.message || 'Failed to remove user from team';
+          if (err?.status === 404) {
             handleInfo(error);
           } else {
             handleError(error);
