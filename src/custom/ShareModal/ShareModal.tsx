@@ -297,8 +297,17 @@ const ShareModal: React.FC<ShareModalProps> = ({
       )
     : canShareResourceWithNewUsers(selectedResource, currentUser, ownerData);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shareableLink);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareableLink);
+    } catch {
+      notify({
+        message: 'Unable to copy link to clipboard',
+        event_type: 'error'
+      });
+      return;
+    }
+
     notify({
       message: 'Link copied to clipboard',
       event_type: 'success'
