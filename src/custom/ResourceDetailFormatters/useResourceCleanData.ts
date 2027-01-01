@@ -51,9 +51,18 @@ export const useResourceCleanData = () => {
       return attribute.phase;
     }
     const readyCondition = attribute?.conditions?.find(
-      (cond: { type: string }) => cond.type === 'Ready'
+      (cond: { type?: string }) => cond?.type === 'Ready'
     );
-    return readyCondition ? 'Ready' : false;
+    if (!readyCondition) {
+      return false;
+    }
+    if (readyCondition.status === 'True') {
+      return 'Ready';
+    }
+    if (readyCondition.status === 'False') {
+      return 'NotReady';
+    }
+    return 'Unknown';
   };
 
   const joinwithEqual = (object: Record<string, string> | undefined): string[] => {
@@ -144,11 +153,15 @@ export const useResourceCleanData = () => {
       capacity: parsedSpec?.capacity?.storage,
       totalCapacity: parsedStatus?.capacity,
       totalAllocatable: parsedStatus?.allocatable,
-      conditions: {
-        ...parsedStatus?.conditions?.map((condition: { type?: string }) => {
-          return condition?.type;
-        })
-      },
+      conditions: (parsedStatus?.conditions ?? []).reduce(
+        (conditions: Record<string, string>, condition: { type?: string; status?: string }) => {
+          if (condition?.type) {
+            conditions[condition.type] = condition.status ?? 'Unknown';
+          }
+          return conditions;
+        },
+        {}
+      ),
       tolerations: parsedSpec?.tolerations,
       podVolumes: parsedSpec?.volumes,
       ingressRules: parsedSpec?.rules,
