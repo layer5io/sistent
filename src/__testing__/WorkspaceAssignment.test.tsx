@@ -761,15 +761,19 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
-it.each([true, false])(
-  'resumes paging after one first-page refetch (corrected: %s)',
-  async (corrected) => {
+it.each([
+  { corrected: true, returnsPromise: true },
+  { corrected: false, returnsPromise: true },
+  { corrected: false, returnsPromise: false }
+])(
+  'resumes paging after one first-page refetch (corrected: $corrected, promise: $returnsPromise)',
+  async ({ corrected, returnsPromise }) => {
     const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
     let prefix = { teams: [available, ...rows.slice(1, 25)], totalCount: 26 };
     const tail = { teams: [rows[25]], totalCount: 26 };
     const right = { teams: [existing], totalCount: 1 };
     const read = Promise.withResolvers<void>();
-    const refetch = jest.fn(() => read.promise);
+    const refetch = jest.fn(() => (returnsPromise ? read.promise : undefined));
     const { assign, unassign } = renderAssignment('team', [available], (args) => ({
       data: args.filter ? (args.page ? tail : prefix) : right,
       refetch: args.filter ? refetch : undefined

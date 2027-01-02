@@ -113,7 +113,7 @@ export function useAssignmentResult<
       const read = query.refetch!() as PromiseLike<unknown> | undefined;
       if (typeof read?.then !== 'function') {
         if (replacement) setReplacement(undefined);
-        return;
+        return false;
       }
       const pending = { key: readKey, read, fulfilledTimeStamp: query.fulfilledTimeStamp };
       setReplacement(pending);
@@ -124,7 +124,7 @@ export function useAssignmentResult<
             current === pending ? { ...pending, read: 'rejected' } : current
           )
       );
-      return read;
+      return true;
     });
   const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
   useEffect(() => {
@@ -218,11 +218,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     fresh: boolean,
     reconcile: (ids: Set<string>, complete: boolean) => void,
     replacing: boolean,
-    refetch?: (prefix: boolean) => unknown
+    refetch?: (prefix: boolean) => boolean | undefined
   ) => {
     if (rebuilt.current === 'prefix' && page === 0) {
-      replacing = !!refetch?.(true);
-      rebuilt.current = replacing ? 'requested' : 'spent';
+      const pending = refetch?.(true);
+      replacing = pending === true;
+      rebuilt.current = pending === undefined ? 'spent' : 'requested';
     }
     if (
       state.paused === replacing &&
@@ -271,8 +272,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     // An unstable server order may repeat a boundary row even after a fresh prefix.
     // Rebuild once, then continue with unique rows without inferring absence.
     if ((stale || conflict) && rebuilt.current === 'unused' && (page > 0 || refetch)) {
-      rebuilt.current = page > 0 ? 'prefix' : 'spent';
       if (page > 0) {
+        rebuilt.current = 'prefix';
         if (fresh) confirm(false);
         freshPrefixLength.current = 0;
         restartedAt.current ??= Date.now();
@@ -287,7 +288,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         return;
       }
       replacing = !!refetch?.(false);
-      if (replacing) rebuilt.current = 'requested';
+      rebuilt.current = 'requested';
     }
     if (stale && page === 0 && loaded !== count && (rebuilt.current !== 'requested' || replacing)) {
       freshPrefixLength.current = 0;
