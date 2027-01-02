@@ -27,12 +27,13 @@ const useDesignAssignment = ({
   const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
-  const { editor, reconcileAssigned, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    available,
-    assigned,
-    assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
-    unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
-  });
+  const { editor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
+    useAssignmentEditor({
+      available,
+      assigned,
+      assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
+      unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
+    });
 
   const designsArgs = withDefaultPageArgs({
     workspaceId,
@@ -67,7 +68,7 @@ const useDesignAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;
-    available.replace(designs.designs, designs.totalCount, designsFresh);
+    available.replace(designs.designs, designs.totalCount, designsFresh, reconcileAvailable);
   }, [designs, designsFresh, skipQueries]);
 
   useEffect(() => {

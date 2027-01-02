@@ -565,6 +565,71 @@ it('uses the refreshed total and recovers when the earlier assigned page was sta
   expect(button('move all left').disabled).toBe(false);
 });
 
+it('continues scrolling when a failed save refresh reuses the visible page', async () => {
+  const rows = [
+    available,
+    ...Array.from({ length: 24 }, (_, i) => ({ id: String(i), name: `Team ${i}` }))
+  ];
+  const pages = [
+    { teams: rows, totalCount: 26 },
+    { teams: [{ id: 'last', name: 'Last team' }], totalCount: 26 }
+  ];
+  const right = { teams: [existing], totalCount: 1 };
+  let refreshing = false;
+  const { assign, refresh } = renderAssignment('team', rows, ({ filter, page }) => ({
+    currentData: filter ? pages[page] : right,
+    isFetching: !!filter && refreshing
+  }));
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  refreshing = true;
+  click('Save');
+  await screen.findByRole('alert');
+  visibleSentinels.add(document.getElementById('leftList')!);
+  scrollToEnd('left');
+  expect(screen.queryByText('Last team')).toBeNull();
+
+  refreshing = false;
+  refresh();
+  expect(screen.getByText('Last team')).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('Save').disabled).toBe(false);
+});
+
+it('does not repeat a lost removal when the available page already shows the item', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 50 };
+  const confirmed = { teams: [existing], totalCount: 26 };
+  let refreshed = false;
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => {
+    const fresh = refreshed && !!args.filter;
+    return {
+      originalArgs: args,
+      requestId: fresh ? 'fresh' : 'cached',
+      status: 'fulfilled',
+      startedTimeStamp: fresh ? Date.now() + 1000 : 1,
+      currentData: fresh ? confirmed : args.filter ? left : right
+    };
+  });
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  expect(button('Save').disabled).toBe(false);
+
+  refreshed = true;
+  refresh();
+  expect(button('Save').disabled).toBe(true);
+  expect(within(screen.getAllByRole('list')[0]).getByText(existing.name)).toBeTruthy();
+  fireEvent.click(screen.getByText(existing.name));
+  click('move selected right');
+  click('Save');
+  await expectClosed();
+  expect(unassign).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenLastCalledWith({ workspaceId, teamId: existing.id });
+});
+
 it('loads a new available page while the empty list sentinel stays visible', async () => {
   const rows = [
     available,

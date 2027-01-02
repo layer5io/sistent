@@ -26,7 +26,7 @@ const useEnvironmentAssignment = ({
   const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
-  const { editor, reconcileAssigned, skipQueries } = useAssignmentEditor({
+  const { editor, reconcileAvailable, reconcileAssigned, skipQueries } = useAssignmentEditor({
     available,
     assigned,
     assign: (environmentId) =>
@@ -72,7 +72,12 @@ const useEnvironmentAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
-    available.replace(environments.environments, environments.totalCount, environmentsFresh);
+    available.replace(
+      environments.environments,
+      environments.totalCount,
+      environmentsFresh,
+      reconcileAvailable
+    );
   }, [environments, environmentsFresh, skipQueries]);
 
   useEffect(() => {

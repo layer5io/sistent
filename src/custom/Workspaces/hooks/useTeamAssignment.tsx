@@ -26,7 +26,7 @@ const useTeamAssignment = ({
   const assigned = useAssignmentPages<Team>();
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
-  const { editor, reconcileAssigned, skipQueries } = useAssignmentEditor({
+  const { editor, reconcileAvailable, reconcileAssigned, skipQueries } = useAssignmentEditor({
     available,
     assigned,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
@@ -66,7 +66,7 @@ const useTeamAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;
-    available.replace(teams.teams, teams.totalCount, teamsFresh);
+    available.replace(teams.teams, teams.totalCount, teamsFresh, reconcileAvailable);
   }, [teams, teamsFresh, skipQueries]);
 
   useEffect(() => {

@@ -96,7 +96,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     rows: T[],
     total: number | string,
     fresh: boolean,
-    reconcile?: (ids: Set<string>, complete: boolean) => void
+    reconcile: (ids: Set<string>, complete: boolean) => void
   ) => {
     const previousRows = pages.slice(0, page).flat();
     const seen = itemIds(previousRows);
@@ -128,7 +128,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     if (fresh) {
       pending.current.clear();
       const complete = freshPrefixLength.current === page + 1 && loaded === Number(total);
-      reconcile?.(complete ? seen : itemIds(rows), complete);
+      reconcile(complete ? seen : itemIds(rows), complete);
     }
     for (const [id, belongs] of pending.current) {
       if (belongs ? seen.has(id) : loaded === Number(total)) pending.current.delete(id);
@@ -137,7 +137,9 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       if (current.page !== page) return current;
       if (current.pages[page] === rows && current.totalCount === Number(total)) return current;
       const boundary = (page + 1) * pageSize;
-      const newlyPageable = current.totalCount <= boundary && Number(total) > boundary;
+      // A visible sentinel needs to be observed again even if RTK reused the same rows.
+      const wasPageable = Number.isFinite(current.totalCount) && current.totalCount > boundary;
+      const newlyPageable = !wasPageable && Number(total) > boundary;
       const next =
         current.pages.length === page + 1 && current.pages[page] === rows && !newlyPageable
           ? current.pages
@@ -292,17 +294,18 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setSaveStatus('error');
   };
 
-  const reconcileAssigned = (ids: Set<string>, complete: boolean) => {
+  const reconcile = (assignedSide: boolean) => (ids: Set<string>, complete: boolean) => {
     setMoves((previous) => {
       let next = previous;
       for (const [id, move] of previous) {
-        if (
-          move.attempted === undefined ||
-          (move.attempted ? !ids.has(id) : !complete || ids.has(id))
-        )
-          continue;
+        if (move.attempted === undefined) continue;
+        // Presence proves membership on either side. Absence only counts on a complete list.
+        const present = ids.has(id);
+        if (!present && !complete) continue;
+        const isAssigned = present ? assignedSide : !assignedSide;
+        if (move.attempted !== isAssigned) continue;
         if (next === previous) next = new Map(previous);
-        next.set(id, { ...move, saved: move.attempted, attempted: undefined });
+        next.set(id, { ...move, saved: isAssigned, attempted: undefined });
       }
       return next;
     });
@@ -352,7 +355,8 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   return {
-    reconcileAssigned,
+    reconcileAvailable: reconcile(false),
+    reconcileAssigned: reconcile(true),
     skipQueries: !assignModal || saveStatus === 'saving',
     isActivityOccurred,
     editor: {

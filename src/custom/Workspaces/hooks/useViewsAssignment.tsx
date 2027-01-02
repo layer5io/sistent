@@ -31,12 +31,13 @@ const useViewAssignment = ({
   const assigned = useAssignmentPages(selectableView);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
-  const { editor, reconcileAssigned, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    available,
-    assigned,
-    assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
-    unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
-  });
+  const { editor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
+    useAssignmentEditor({
+      available,
+      assigned,
+      assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
+      unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
+    });
 
   const viewsArgs = withDefaultPageArgs({
     workspaceId,
@@ -71,7 +72,7 @@ const useViewAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !views?.views) return;
-    available.replace(views.views, views.totalCount, viewsFresh);
+    available.replace(views.views, views.totalCount, viewsFresh, reconcileAvailable);
   }, [views, viewsFresh, skipQueries]);
 
   useEffect(() => {
