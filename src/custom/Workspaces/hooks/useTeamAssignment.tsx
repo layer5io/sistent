@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Team } from '../types';
-import useAssignmentEditor from './useAssignmentEditor';
+import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
 
 interface UseTeamAssignmentProps {
   workspaceId: string;
@@ -38,7 +38,7 @@ const useTeamAssignment = ({
     }
   });
 
-  const { data: teams } = useGetTeamsOfWorkspaceQuery(
+  const teamsQuery = useGetTeamsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: teamsPage,
@@ -49,8 +49,9 @@ const useTeamAssignment = ({
       skip: skipQueries || !isTeamsVisible
     }
   );
+  const teams = currentAssignmentData(teamsQuery);
 
-  const { data: teamsOfWorkspace } = useGetTeamsOfWorkspaceQuery(
+  const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: teamsOfWorkspacePage,
@@ -60,6 +61,7 @@ const useTeamAssignment = ({
       skip: skipQueries || !isTeamsVisible
     }
   );
+  const teamsOfWorkspace = currentAssignmentData(teamsOfWorkspaceQuery);
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;

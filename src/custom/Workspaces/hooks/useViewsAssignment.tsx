@@ -3,7 +3,7 @@ import type { components } from '@meshery/schemas/constructs/v1beta1/view/View';
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-import useAssignmentEditor from './useAssignmentEditor';
+import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
 
 type MesheryViewWithLocation = components['schemas']['MesheryViewWithLocation'];
 
@@ -41,7 +41,7 @@ const useViewAssignment = ({
     }
   });
 
-  const { data: views } = useGetViewsOfWorkspaceQuery(
+  const viewsQuery = useGetViewsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: viewsPage,
@@ -52,8 +52,9 @@ const useViewAssignment = ({
       skip: skipQueries || !isViewsVisible
     }
   );
+  const views = currentAssignmentData(viewsQuery);
 
-  const { data: viewsOfWorkspace } = useGetViewsOfWorkspaceQuery(
+  const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: viewsOfWorkspacePage,
@@ -63,6 +64,7 @@ const useViewAssignment = ({
       skip: skipQueries || !isViewsVisible
     }
   );
+  const viewsOfWorkspace = currentAssignmentData(viewsOfWorkspaceQuery);
 
   useEffect(() => {
     if (skipQueries || !views?.views) return;

@@ -24,11 +24,13 @@ const existing = { id: 'old', name: 'Existing item' };
 
 function renderAssignment(
   kind: 'design' | 'view' | 'team' | 'environment',
-  availableItems = [available]
+  availableItems = [available],
+  queryOverride?: (args: { filter?: string }) => unknown
 ) {
   const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
-  const query = ({ filter }: { filter?: string }) => ({ data: filter ? left : right });
+  const query =
+    queryOverride ?? (({ filter }: { filter?: string }) => ({ data: filter ? left : right }));
   const assign = jest.fn();
   const unassign = jest.fn();
   const useAssignment = {
@@ -96,11 +98,11 @@ function renderAssignment(
     );
   }
 
-  render(<Editor />);
+  const { rerender } = render(<Editor />);
   click('Open');
   fireEvent.click(screen.getByText(available.name));
   click('move selected right');
-  return { assign, unassign };
+  return { assign, unassign, refresh: () => rerender(<Editor />) };
 }
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
@@ -252,3 +254,34 @@ it.each([true, false])('respects independent transfer permissions (primary add: 
     expect(onChange).toHaveBeenLastCalledWith(add ? [existing, available] : []);
   });
 });
+
+it.each(['design', 'view', 'team', 'environment'] as const)(
+  'reopens %s assignments with each item only on its current side',
+  async (kind) => {
+    const page = (items: (typeof available)[]) => ({
+      [`${kind}s`]: items,
+      totalCount: items.length
+    });
+    const before = [page([available]), page([existing])];
+    const after = [page([]), page([existing, available])];
+    let current: typeof before | undefined = before;
+    const { assign, refresh } = renderAssignment(kind, [available], ({ filter }) => {
+      const side = filter ? 0 : 1;
+      return { data: current?.[side] ?? before[side], currentData: current?.[side] };
+    });
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await expectClosed();
+
+    current = undefined;
+    click('Open');
+    expect(screen.queryByText(available.name)).toBeNull();
+    expect(screen.queryByText(existing.name)).toBeNull();
+    current = after;
+    refresh();
+    expect(assigned().getByText(available.name)).toBeTruthy();
+    expect(assigned().getByText(existing.name)).toBeTruthy();
+    expect(screen.getAllByText(available.name)).toHaveLength(1);
+    expect(button('Save').disabled).toBe(true);
+  }
+);

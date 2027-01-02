@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
+export function currentAssignmentData<R extends { data?: unknown; currentData?: unknown }>(
+  query: R
+): R['data'] | R['currentData'] {
+  return 'currentData' in query ? query.currentData : query.data;
+}
+
 interface AssignmentEditorOptions<T> {
   workspaceData: T[];
   assign: (id: string) => Promise<unknown>;

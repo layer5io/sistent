@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-import useAssignmentEditor from './useAssignmentEditor';
+import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
 
 interface useDesignAssignmentProps {
   workspaceId: string;
@@ -39,7 +39,7 @@ const useDesignAssignment = ({
     }
   });
 
-  const { data: designs } = useGetDesignsOfWorkspaceQuery(
+  const designsQuery = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: designsPage,
@@ -50,8 +50,9 @@ const useDesignAssignment = ({
       skip: skipQueries || !isDesignsVisible
     }
   );
+  const designs = currentAssignmentData(designsQuery);
 
-  const { data: designsOfWorkspace } = useGetDesignsOfWorkspaceQuery(
+  const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: designsOfWorkspacePage,
@@ -61,6 +62,7 @@ const useDesignAssignment = ({
       skip: skipQueries || !isDesignsVisible
     }
   );
+  const designsOfWorkspace = currentAssignmentData(designsOfWorkspaceQuery);
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;

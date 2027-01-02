@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Environment } from '../types';
-import useAssignmentEditor from './useAssignmentEditor';
+import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
 
 interface UseEnvironmentAssignmentProps {
   workspaceId: string;
@@ -40,7 +40,7 @@ const useEnvironmentAssignment = ({
     }
   });
 
-  const { data: environments } = useGetEnvironmentsOfWorkspaceQuery(
+  const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: environmentsPage,
@@ -51,8 +51,9 @@ const useEnvironmentAssignment = ({
       skip: skipQueries || !isEnvironmentsVisible
     }
   );
+  const environments = currentAssignmentData(environmentsQuery);
 
-  const { data: environmentsOfWorkspace } = useGetEnvironmentsOfWorkspaceQuery(
+  const environmentsOfWorkspaceQuery = useGetEnvironmentsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
       page: environmentsOfWorkspacePage,
@@ -62,6 +63,7 @@ const useEnvironmentAssignment = ({
       skip: skipQueries || !isEnvironmentsVisible
     }
   );
+  const environmentsOfWorkspace = currentAssignmentData(environmentsOfWorkspaceQuery);
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
