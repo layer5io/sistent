@@ -119,14 +119,14 @@ export interface LabelFormatterProps {
 
 export interface MemoryUsageProps {
   allocatable?: {
-    cpu: string;
-    memory: string;
-    'ephemeral-storage': string;
+    cpu?: string;
+    memory?: string;
+    'ephemeral-storage'?: string;
   };
   capacity?: {
-    cpu: string;
-    memory: string;
-    'ephemeral-storage': string;
+    cpu?: string;
+    memory?: string;
+    'ephemeral-storage'?: string;
   };
   height?: number;
   width?: number;
