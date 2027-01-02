@@ -30,7 +30,8 @@ const useTeamAssignment = ({
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
   const { editor, skipQueries } = useAssignmentEditor({
-    workspaceData: assigned.items,
+    available,
+    assigned,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
     unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap(),
     reset: () => {
@@ -77,14 +78,14 @@ const useTeamAssignment = ({
   }, [teamsOfWorkspace, skipQueries]);
 
   const handleAssignablePageTeam = () => {
-    const pagesCount = Math.ceil(Number(teams?.totalCount) / teamsPageSize);
+    const pagesCount = Math.ceil(available.totalCount / teamsPageSize);
     if (teamsPage < pagesCount - 1) {
       setTeamsPage((prevTeamsPage) => prevTeamsPage + 1);
     }
   };
 
   const handleAssignedPageTeam = () => {
-    const pagesCount = Math.ceil(Number(teamsOfWorkspace?.totalCount) / teamsPageSize);
+    const pagesCount = Math.ceil(assigned.totalCount / teamsPageSize);
 
     if (teamsOfWorkspacePage < pagesCount - 1) {
       setTeamsOfWorkspacePage((prevPage) => prevPage + 1);
@@ -93,10 +94,6 @@ const useTeamAssignment = ({
 
   return {
     ...editor,
-    data: available.items,
-    workspaceData: assigned.items,
-    availableTotalCount: available.totalCount,
-    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageTeam,
     handleAssignedPage: handleAssignedPageTeam
   };

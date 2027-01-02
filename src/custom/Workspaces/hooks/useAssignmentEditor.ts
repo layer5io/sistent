@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
 export function currentAssignmentData<R extends { data?: unknown; currentData?: unknown }>(
@@ -13,7 +13,7 @@ export function useAssignmentPages<T>() {
   const [totalCount, setTotalCount] = useState(0);
   const items = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
-  // The editor skips queries during a save and after a failure, but still needs both totals.
+  // Keep the totals while queries are paused during a save.
   const replace = (page: number, rows: T[], total: number | string) => {
     setTotalCount(Number(total));
     setPages((previous) => {
@@ -33,7 +33,8 @@ export function useAssignmentPages<T>() {
 }
 
 interface AssignmentEditorOptions<T> {
-  workspaceData: T[];
+  available: { items: T[]; totalCount: number };
+  assigned: { items: T[]; totalCount: number };
   assign: (id: string) => Promise<unknown>;
   unassign: (id: string) => Promise<unknown>;
   reset: () => void;
@@ -47,34 +48,54 @@ const itemIds = (items: { id?: string }[]) => {
   return ids;
 };
 
-function getChanges(baseline: Set<string>, items: { id?: string }[]) {
-  const selected = itemIds(items);
-  const changes: { id: string; add: boolean }[] = [];
-  for (const id of selected) {
-    if (!baseline.has(id)) changes.push({ id, add: true });
+interface Move<T> {
+  item: T;
+  assigned: boolean;
+  saved: boolean;
+}
+
+// A page can arrive on either side of a move, including a refresh after a partial save.
+function applyMoves<T extends { id?: string }>(
+  items: T[],
+  moves: Map<string, Move<T>>,
+  assigned: boolean
+) {
+  if (!moves.size) return items;
+  const rows = items.filter((item) => item.id === undefined || !moves.has(item.id));
+  for (const move of moves.values()) {
+    if (move.assigned === assigned) rows.push(move.item);
   }
-  for (const id of baseline) {
-    if (!selected.has(id)) changes.push({ id, add: false });
-  }
-  return changes;
+  return rows;
 }
 
 export default function useAssignmentEditor<T extends { id?: string }>({
-  workspaceData,
+  available,
+  assigned,
   assign,
   unassign,
   reset
 }: AssignmentEditorOptions<T>) {
   const [assignModal, setAssignModal] = useState(false);
-  const [draft, setDraft] = useState<T[]>();
+  const [moves, setMoves] = useState(() => new Map<string, Move<T>>());
   const [saveStatus, setSaveStatus] = useState<AssignmentSaveStatus>('idle');
-  const [savedIds, setSavedIds] = useState<Set<string>>();
   const saving = useRef(false);
 
-  // Keep the transfer lists intact on partial failure. Only the baseline for the next Save changes.
-  const baseline = useMemo(() => savedIds ?? itemIds(workspaceData), [savedIds, workspaceData]);
-  const assignedItems = draft ?? workspaceData;
-  const changes = useMemo(() => getChanges(baseline, assignedItems), [baseline, assignedItems]);
+  const data = useMemo(() => applyMoves(available.items, moves, false), [available.items, moves]);
+  const assignedItems = useMemo(
+    () => applyMoves(assigned.items, moves, true),
+    [assigned.items, moves]
+  );
+  // TransferList synchronizes its internal rows in an effect. When two pages arrive
+  // back-to-back it can still report the previous props while the next ones render.
+  const displayed = useRef(assignedItems);
+  useEffect(() => {
+    displayed.current = assignedItems;
+  }, [assignedItems]);
+
+  const changes = useMemo(
+    () => Array.from(moves).filter(([, move]) => move.assigned !== move.saved),
+    [moves]
+  );
 
   const handleAssignModal = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -85,8 +106,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     e?.stopPropagation();
     if (saving.current) return;
     setAssignModal(false);
-    setDraft(undefined);
-    setSavedIds(undefined);
+    setMoves(new Map());
     setSaveStatus('idle');
     reset();
   };
@@ -97,7 +117,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     saving.current = true;
     setSaveStatus('saving');
     const results = await Promise.allSettled(
-      changes.map(async ({ id, add }) => (add ? assign(id) : unassign(id)))
+      changes.map(async ([id, move]) => (move.assigned ? assign(id) : unassign(id)))
     );
     saving.current = false;
     if (results.every((result) => result.status === 'fulfilled')) {
@@ -105,26 +125,64 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       return;
     }
 
-    const committed = new Set(baseline);
-    results.forEach((result, index) => {
-      if (result.status !== 'fulfilled') return;
-      const { id, add } = changes[index];
-      if (add) committed.add(id);
-      else committed.delete(id);
-    });
-    setSavedIds(committed);
+    if (results.some((result) => result.status === 'fulfilled')) {
+      const next = new Map(moves);
+      results.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return;
+        const [id, move] = changes[index];
+        next.set(id, { ...move, saved: move.assigned });
+      });
+      setMoves(next);
+    }
     setSaveStatus('error');
   };
 
   const handleAssignData = (items: T[]) => {
-    setDraft(items);
+    if (!assignModal || saving.current || items === assignedItems || items === displayed.current) {
+      return;
+    }
+    const before = itemIds(displayed.current);
+    const after = itemIds(items);
+    let next: Map<string, Move<T>> | undefined;
+    const recordMoves = (rows: T[], other: Set<string>, assigned: boolean) => {
+      for (const item of rows) {
+        const { id } = item;
+        if (typeof id !== 'string' || other.has(id)) continue;
+        next ??= new Map(moves);
+        // Moving an item back puts it at the end of the destination list.
+        next.delete(id);
+        next.set(id, { item, assigned, saved: moves.get(id)?.saved ?? !assigned });
+      }
+    };
+    recordMoves(items, before, true);
+    recordMoves(displayed.current, after, false);
+    if (!next) return;
+    setMoves(next);
     if (saveStatus === 'error') setSaveStatus('idle');
   };
 
+  const isActivityOccurred = (items: T[]) => {
+    const baseline = itemIds(assigned.items);
+    for (const [id, move] of moves) {
+      if (move.saved) baseline.add(id);
+      else baseline.delete(id);
+    }
+    const selected = itemIds(items);
+    if (selected.size !== baseline.size) return true;
+    for (const id of selected) {
+      if (!baseline.has(id)) return true;
+    }
+    return false;
+  };
+
   return {
-    skipQueries: !assignModal || saveStatus === 'saving' || savedIds !== undefined,
-    isActivityOccurred: (items: T[]) => getChanges(baseline, items).length > 0,
+    skipQueries: !assignModal || saveStatus === 'saving',
+    isActivityOccurred,
     editor: {
+      data,
+      workspaceData: assignedItems,
+      availableTotalCount: available.totalCount + data.length - available.items.length,
+      assignedTotalCount: assigned.totalCount + assignedItems.length - assigned.items.length,
       assignModal,
       handleAssignModal,
       handleAssignModalClose,

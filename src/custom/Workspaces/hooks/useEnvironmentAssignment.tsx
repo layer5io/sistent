@@ -30,7 +30,8 @@ const useEnvironmentAssignment = ({
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
   const { editor, skipQueries } = useAssignmentEditor({
-    workspaceData: assigned.items,
+    available,
+    assigned,
     assign: (environmentId) =>
       assignEnvironmentToWorkspace({ workspaceId, environmentId }).unwrap(),
     unassign: (environmentId) =>
@@ -83,16 +84,14 @@ const useEnvironmentAssignment = ({
   }, [environmentsOfWorkspace, skipQueries]);
 
   const handleAssignablePageEnvironment = () => {
-    const pagesCount = Math.ceil(Number(environments?.totalCount) / environmentsPageSize);
+    const pagesCount = Math.ceil(available.totalCount / environmentsPageSize);
     if (environmentsPage < pagesCount - 1) {
       setEnvironmentsPage((prevEnvironmentsPage) => prevEnvironmentsPage + 1);
     }
   };
 
   const handleAssignedPageEnvironment = () => {
-    const pagesCount = Math.ceil(
-      Number(environmentsOfWorkspace?.totalCount) / environmentsPageSize
-    );
+    const pagesCount = Math.ceil(assigned.totalCount / environmentsPageSize);
     if (environmentsOfWorkspacePage < pagesCount - 1) {
       setEnvironmentsOfWorkspacePage((prevPage) => prevPage + 1);
     }
@@ -100,10 +99,6 @@ const useEnvironmentAssignment = ({
 
   return {
     ...editor,
-    data: available.items,
-    workspaceData: assigned.items,
-    availableTotalCount: available.totalCount,
-    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageEnvironment,
     handleAssignedPage: handleAssignedPageEnvironment
   };

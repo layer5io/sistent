@@ -31,7 +31,8 @@ const useDesignAssignment = ({
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
   const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    workspaceData: assigned.items,
+    available,
+    assigned,
     assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
     unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap(),
     reset: () => {
@@ -82,14 +83,14 @@ const useDesignAssignment = ({
   }, [designsOfWorkspace, skipQueries]);
 
   const handleAssignablePageDesign = (): void => {
-    const pagesCount = Math.ceil(Number(designs?.totalCount) / designsPageSize);
+    const pagesCount = Math.ceil(available.totalCount / designsPageSize);
     if (designsPage < pagesCount - 1) {
       setDesignsPage((prevDesignsPage) => prevDesignsPage + 1);
     }
   };
 
   const handleAssignedPageDesign = (): void => {
-    const pagesCount = Math.ceil(Number(designsOfWorkspace?.totalCount) / designsPageSize);
+    const pagesCount = Math.ceil(assigned.totalCount / designsPageSize);
     if (designsOfWorkspacePage < pagesCount - 1) {
       setDesignsOfWorkspacePage((prevPage) => prevPage + 1);
     }
@@ -98,10 +99,6 @@ const useDesignAssignment = ({
   return {
     ...editor,
     isActivityOccurred,
-    data: available.items,
-    workspaceData: assigned.items,
-    availableTotalCount: available.totalCount,
-    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageDesign,
     handleAssignedPage: handleAssignedPageDesign
   };

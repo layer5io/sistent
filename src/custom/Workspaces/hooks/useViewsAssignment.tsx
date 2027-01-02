@@ -33,7 +33,8 @@ const useViewAssignment = ({
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
   const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    workspaceData: assigned.items,
+    available,
+    assigned,
     assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
     unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap(),
     reset: () => {
@@ -90,14 +91,14 @@ const useViewAssignment = ({
   }, [viewsOfWorkspace, skipQueries]);
 
   const handleAssignablePageview = (): void => {
-    const pagesCount = Math.ceil(Number(views?.totalCount) / viewsPageSize);
+    const pagesCount = Math.ceil(available.totalCount / viewsPageSize);
     if (viewsPage < pagesCount - 1) {
       setviewsPage((prevviewsPage) => prevviewsPage + 1);
     }
   };
 
   const handleAssignedPageview = (): void => {
-    const pagesCount = Math.ceil(Number(viewsOfWorkspace?.totalCount) / viewsPageSize);
+    const pagesCount = Math.ceil(assigned.totalCount / viewsPageSize);
     if (viewsOfWorkspacePage < pagesCount - 1) {
       setviewsOfWorkspacePage((prevPage) => prevPage + 1);
     }
@@ -106,10 +107,6 @@ const useViewAssignment = ({
   return {
     ...editor,
     isActivityOccurred,
-    data: available.items,
-    workspaceData: assigned.items,
-    availableTotalCount: available.totalCount,
-    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageview,
     handleAssignedPage: handleAssignedPageview
   };

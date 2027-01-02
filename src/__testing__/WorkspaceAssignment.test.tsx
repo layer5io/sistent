@@ -7,10 +7,18 @@ import useViewAssignment from '../custom/Workspaces/hooks/useViewsAssignment';
 import { SistentThemeProvider } from '../theme';
 
 const originalObserver = window.IntersectionObserver;
+const intersections = new Map<Element, () => void>();
 beforeAll(() => {
   window.IntersectionObserver = class {
-    observe() {}
-    unobserve() {}
+    constructor(private callback: (entries: IntersectionObserverEntry[]) => void) {}
+    observe(target: Element) {
+      intersections.set(target, () =>
+        this.callback([{ target, isIntersecting: true } as IntersectionObserverEntry])
+      );
+    }
+    unobserve(target: Element) {
+      intersections.delete(target);
+    }
     disconnect() {}
   } as unknown as typeof IntersectionObserver;
 });
@@ -25,7 +33,7 @@ const existing = { id: 'old', name: 'Existing item' };
 function renderAssignment(
   kind: 'design' | 'view' | 'team' | 'environment',
   availableItems = [available],
-  queryOverride?: (args: { filter?: string }, options: { skip: boolean }) => unknown
+  queryOverride?: (args: { filter?: string; page: number }, options: { skip: boolean }) => unknown
 ) {
   const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
@@ -163,6 +171,82 @@ it.each(['design', 'view', 'team', 'environment'] as const)(
     expectBulkMovesDisabled();
   }
 );
+
+function scrollToEnd(side: 'left' | 'right') {
+  const sentinel = document.getElementById(`${side}List`)!;
+  act(() => intersections.get(sentinel)!());
+}
+
+it.each(['design', 'view', 'team', 'environment'] as const)(
+  'keeps the failed %s move while loading both lists and editing the next page',
+  async (kind) => {
+    const page = (item: typeof available) => ({ [`${kind}s`]: [item], totalCount: 26 });
+    const left = [page(available), page({ id: 'next', name: 'Next available' })];
+    const right = [page(existing), page({ id: 'added', name: 'Next assigned' })];
+    const { assign, unassign } = renderAssignment(
+      kind,
+      [available],
+      ({ filter, page }, { skip }) => ({
+        currentData: skip ? undefined : (filter ? left : right)[page]
+      })
+    );
+    assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await screen.findByRole('alert');
+
+    scrollToEnd('right');
+    expect(assigned().getByText('Next assigned')).toBeTruthy();
+    scrollToEnd('left');
+    expect(screen.getAllByText(available.name)).toHaveLength(1);
+    expect(assigned().getByText(available.name)).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByText('Next available'));
+    click('move selected right');
+    click('Save');
+    await expectClosed();
+    expect(assign.mock.calls).toEqual(
+      [available.id, available.id, 'next'].map((id) => [{ workspaceId, [`${kind}Id`]: id }])
+    );
+    expect(unassign).not.toHaveBeenCalled();
+  }
+);
+
+it('keeps a committed addition and a failed removal distinct across refresh and paging', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = [
+    { teams: [existing], totalCount: 26 },
+    { teams: [{ id: 'next', name: 'Next assigned' }], totalCount: 27 }
+  ];
+  const { assign, unassign, refresh } = renderAssignment(
+    'team',
+    [available],
+    ({ filter, page }) => ({ data: filter ? left : right[page] })
+  );
+  fireEvent.click(screen.getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await screen.findByRole('alert');
+
+  right[0] = { teams: [existing, available], totalCount: 27 };
+  refresh();
+  scrollToEnd('right');
+  expect(assigned().getByText('Next assigned')).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(screen.getAllByText(available.name)).toHaveLength(1);
+  expect(within(screen.getAllByRole('list')[0]).getByText(existing.name)).toBeTruthy();
+  expect(assigned().queryByText(existing.name)).toBeNull();
+  click('Save');
+  await expectClosed();
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign.mock.calls).toEqual([
+    [{ workspaceId, teamId: existing.id }],
+    [{ workspaceId, teamId: existing.id }]
+  ]);
+});
 
 it('waits for the whole batch and retries only the failed removal', async () => {
   const { assign, unassign } = renderAssignment('team');
