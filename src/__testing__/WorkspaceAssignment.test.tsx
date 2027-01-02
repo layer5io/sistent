@@ -596,6 +596,13 @@ it.each([false, true])(
       refresh();
       expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
       expect(button('Save').disabled).toBe(true);
+      await act(async () => click('Retry loading'));
+      phase = 'waiting';
+      refresh();
+      phase = 'stale';
+      refresh();
+      expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
+      expect(button('Save').disabled).toBe(true);
       phase = 'waiting';
       refresh();
     }
@@ -606,7 +613,7 @@ it.each([false, true])(
     unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
     click('Save');
     await expectClosed();
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledTimes(timestamped ? 2 : 1);
     expect(assign).toHaveBeenCalledTimes(1);
     expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
   }
@@ -754,6 +761,37 @@ it.each([false, true])(
     expect(unassign).not.toHaveBeenCalled();
   }
 );
+
+it('refetches a withheld pre-save prefix delivered in the rebuild millisecond', () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const first = { teams: rows, totalCount: 26 };
+  const overlap = { teams: [rows[24]], totalCount: 27 };
+  const corrected = { teams: [existing, ...rows.slice(0, 24)], totalCount: 27 };
+  const left = { teams: [available], totalCount: 1 };
+  let delivered = false;
+  const refetch = jest.fn();
+  const { refresh } = renderAssignment('team', [available], (args, options) => {
+    if (args.filter) return { data: left };
+    if (args.page) return { data: overlap };
+    if (!options.refetchOnMountOrArgChange) return { data: first };
+    return {
+      data: delivered ? (refetch.mock.calls.length ? corrected : first) : undefined,
+      fulfilledTimeStamp: 1000,
+      refetch
+    };
+  });
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    scrollToEnd('right');
+    delivered = true;
+    refresh();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    refresh();
+    expect(assigned().getByText(existing.name)).toBeTruthy();
+  } finally {
+    clock.mockRestore();
+  }
+});
 
 it('rebuilds an overlapping prefix only once and keeps later unique rows reachable', async () => {
   const rows = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));

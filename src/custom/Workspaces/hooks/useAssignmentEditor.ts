@@ -80,21 +80,23 @@ export function useAssignmentResult<
       ? deliveredAfterWait
       : query.fulfilledTimeStamp > cutoff ||
         (restartedAt !== undefined && query.fulfilledTimeStamp === cutoff && deliveredAfterWait);
+  const dataCutoff = restartedAt ?? rebuiltAt;
   const dataOnlyFresh =
-    restartedAt !== undefined &&
+    dataCutoff !== undefined &&
     !waiting &&
     dataOnlyKey !== undefined &&
-    deliveredAfter(restartedAt);
+    deliveredAfter(dataCutoff);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
   const [replacement, setReplacement] = useState<{
     key: typeof readKey;
-    fulfilledTimeStamp?: number;
+    fulfilledTimeStamp: number;
     read: PromiseLike<unknown> | 'rejected';
   }>();
   const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
+  const readCutoff = (activeRead && replacement?.fulfilledTimeStamp) || 0;
   const newerDelivery =
     activeRead === 'rejected' &&
     matches &&
@@ -102,8 +104,8 @@ export function useAssignmentResult<
     !query.isError &&
     !query.error &&
     (query.status === undefined || query.status === 'fulfilled') &&
-    (restartedAt === undefined || fresh) &&
-    deliveredAfter(replacement?.fulfilledTimeStamp ?? 0);
+    (dataCutoff === undefined || fresh) &&
+    deliveredAfter(readCutoff);
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
     if (replacement && (replacement.key !== readKey || newerDelivery)) {
@@ -119,7 +121,11 @@ export function useAssignmentResult<
         if (replacement) setReplacement(undefined);
         return false;
       }
-      const pending = { key: readKey, read, fulfilledTimeStamp: query.fulfilledTimeStamp };
+      const pending = {
+        key: readKey,
+        read,
+        fulfilledTimeStamp: Math.max(readCutoff, query.fulfilledTimeStamp ?? 0)
+      };
       setReplacement(pending);
       read.then(
         () => setReplacement((current) => (current === pending ? undefined : current)),
@@ -177,15 +183,15 @@ export function useAssignmentResult<
       typeof page === 'number' &&
       retry &&
       (!tracked || currentRequest) &&
-      !(retriedPages.current.has(page) && retriedPages.current.get(page) === restartedAt)
+      !(retriedPages.current.has(page) && retriedPages.current.get(page) === dataCutoff)
     ) {
-      retriedPages.current.set(page, restartedAt);
+      retriedPages.current.set(page, dataCutoff);
       retry();
     }
-  }, [skip, shortList, page, restartedAt, currentRequest, tracked, retry]);
+  }, [skip, shortList, page, dataCutoff, currentRequest, tracked, retry]);
   return {
     data: data as R['data'] | R['currentData'] | undefined,
-    fresh,
+    fresh: trackedFresh || (dataOnlyFresh && (!replacing || deliveredAfter(readCutoff))),
     retry,
     refetch,
     replacing
@@ -282,7 +288,6 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         if (fresh) confirm(false);
         freshPrefixLength.current = 0;
         rebuiltAt.current = Date.now();
-        restartedAt.current ??= rebuiltAt.current;
         setState({
           page: 0,
           pages: pages.slice(0, 1),
@@ -383,7 +388,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     items,
     restartedAt: restartedAt.current,
     rebuiltAt: rebuiltAt.current,
-    refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
+    refetchOnMountOrArgChange:
+      restartedAt.current !== undefined || rebuiltAt.current !== undefined ? true : undefined,
     unloadedCount: state.incomplete || state.paused ? Infinity : totalCount - rawItems.length,
     waitForPrefix,
     replace,
