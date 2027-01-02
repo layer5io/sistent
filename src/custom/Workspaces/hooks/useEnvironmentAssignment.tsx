@@ -26,7 +26,14 @@ const useEnvironmentAssignment = ({
   const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
-  const { getEditor, reconcileAvailable, reconcileAssigned, skipQueries } = useAssignmentEditor({
+  const {
+    getEditor,
+    availablePage,
+    assignedPage,
+    reconcileAvailable,
+    reconcileAssigned,
+    skipQueries
+  } = useAssignmentEditor({
     available,
     assigned,
     assign: (environmentId) =>
@@ -53,7 +60,7 @@ const useEnvironmentAssignment = ({
   } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
-    available,
+    availablePage,
     skip ? undefined : available.restartedAt
   );
 
@@ -76,7 +83,7 @@ const useEnvironmentAssignment = ({
   } = useAssignmentResult(
     environmentsOfWorkspaceQuery,
     environmentsOfWorkspaceArgs,
-    assigned,
+    assignedPage,
     skip ? undefined : assigned.restartedAt
   );
 

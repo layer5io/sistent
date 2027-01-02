@@ -718,6 +718,8 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
     refetch
   }));
   assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  for (const row of rows.slice(1, -1)) fireEvent.click(screen.getByText(row.name));
+  click('move selected right');
   status = 'pending';
   click('Save');
   await screen.findByRole('alert');
@@ -725,9 +727,14 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
   scrollToEnd('left');
   status = 'rejected';
   refresh();
-  expect(refetch).toHaveBeenCalledTimes(0);
-  scrollToEnd('left');
   expect(refetch).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledTimes(24);
+  refresh();
+  status = 'rejected';
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  scrollToEnd('left');
+  expect(refetch).toHaveBeenCalledTimes(2);
   refresh();
   expect(screen.queryByText('Last team')).toBeNull();
 

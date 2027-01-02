@@ -414,6 +414,12 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   return {
+    availablePage: { retryPage: available.retryPage, pageSize: available.pageSize, items: data },
+    assignedPage: {
+      retryPage: assigned.retryPage,
+      pageSize: assigned.pageSize,
+      items: assignedItems
+    },
     reconcileAvailable: reconcile(false),
     reconcileAssigned: reconcile(true),
     skipQueries: !assignModal || saveStatus === 'saving',
