@@ -38,6 +38,7 @@ describe('parseQuantity', () => {
     expect(parseQuantity(null)).toBeNull();
     expect(parseQuantity('')).toBeNull();
     expect(parseQuantity('not-a-quantity')).toBeNull();
+    expect(parseQuantity('1e6Ki')).toBeNull();
     expect(parseQuantity('-5Gi')).toBeNull();
   });
 });
@@ -93,5 +94,18 @@ describe('MemoryUsage', () => {
     expect(screen.getByTestId('gauge-CPU').textContent).toBe('CPU:0%');
     expect(screen.getByTestId('gauge-Memory').textContent).toBe('Memory:25%');
     expect(screen.queryByTestId('gauge-Disk')).toBeNull();
+  });
+
+  it('keeps a 0% gauge when sub-unit allocatable equals integer capacity', () => {
+    render(
+      <SistentThemeProvider>
+        <MemoryUsage
+          capacity={{ cpu: '15', memory: '16Gi', 'ephemeral-storage': '100Gi' }}
+          allocatable={{ cpu: '15000000000n', memory: '16Gi', 'ephemeral-storage': '100Gi' }}
+        />
+      </SistentThemeProvider>
+    );
+
+    expect(screen.getByTestId('gauge-CPU').textContent).toBe('CPU:0%');
   });
 });

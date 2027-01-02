@@ -126,9 +126,6 @@ export function parseCpu(cpu: string): number {
 }
 
 const QUANTITY_MULTIPLIERS: Record<string, number> = {
-  n: 1e-9,
-  u: 1e-6,
-  m: 1e-3,
   k: 1e3,
   K: 1e3,
   M: 1e6,
@@ -144,8 +141,15 @@ const QUANTITY_MULTIPLIERS: Record<string, number> = {
   Ei: 1024 ** 6
 };
 
+// Sub-unit suffixes divide by exact integer powers of 10 to avoid float rounding above capacity.
+const QUANTITY_DIVISORS: Record<string, number> = {
+  n: 1e9,
+  u: 1e6,
+  m: 1e3
+};
+
 const QUANTITY_PATTERN =
-  /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(Ki|Mi|Gi|Ti|Pi|Ei|[munKkMGTEP])?$/;
+  /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:([eE][+-]?\d+)|(Ki|Mi|Gi|Ti|Pi|Ei|[munKkMGTEP]))?$/;
 
 /**
  * Parses a Kubernetes resource quantity string (binary Ki..Ei, decimal n..E,
@@ -166,9 +170,13 @@ export function parseQuantity(value?: string | number | null): number | null {
   if (!match) {
     return null;
   }
-  const numeric = Number(match[1]);
-  const multiplier = match[2] ? QUANTITY_MULTIPLIERS[match[2]] : 1;
-  const result = numeric * multiplier;
+  const numeric = Number(`${match[1]}${match[2] ?? ''}`);
+  const suffix = match[3];
+  const result = suffix
+    ? suffix in QUANTITY_DIVISORS
+      ? numeric / QUANTITY_DIVISORS[suffix]
+      : numeric * QUANTITY_MULTIPLIERS[suffix]
+    : numeric;
   return Number.isFinite(result) && result >= 0 ? result : null;
 }
 
