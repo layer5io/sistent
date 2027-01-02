@@ -417,14 +417,15 @@ function applyMoves<T extends { id?: string }>(
   if (!moves.size) return { rows: items, stale: false };
   // A fresh response on one side may have confirmed a lost write while the other
   // side still contains its old row. Hiding that row does not make the page complete.
-  let stale = false;
-  const rows = items.filter((item) => {
-    const move = item.id === undefined ? undefined : moves.get(item.id);
-    if (!move) return true;
-    if (move.saved !== assigned) stale = true;
+  const present = new Set<string>();
+  const rows = items.filter(({ id }) => {
+    if (id === undefined || !moves.has(id)) return true;
+    present.add(id);
     return false;
   });
-  for (const move of moves.values()) {
+  let stale = false;
+  for (const [id, move] of moves) {
+    if (present.has(id) !== (move.saved === assigned)) stale = true;
     if (move.assigned === assigned) rows.push(move.item);
   }
   return { rows, stale };

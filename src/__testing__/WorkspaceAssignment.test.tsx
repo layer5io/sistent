@@ -838,7 +838,8 @@ it('keeps bulk moves disabled when the opposite list confirms a lost write befor
 it('enables bulk assignment after a fresh assigned page confirms a reversal', async () => {
   const initial = { teams: [available], totalCount: 1 };
   const empty = { teams: [], totalCount: 0 };
-  const right = { teams: [existing], totalCount: 1 };
+  const untouched = { id: 'untouched', name: 'Untouched team' };
+  const right = { teams: [existing, untouched], totalCount: 2 };
   let left = initial;
   let confirmed = false;
   const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => ({
@@ -855,8 +856,11 @@ it('enables bulk assignment after a fresh assigned page confirms a reversal', as
   click('move selected left');
   await act(async () => click('Save'));
   expect(unassign).toHaveBeenCalledWith({ workspaceId, teamId: available.id });
+  expect(assigned().getByText(untouched.name)).toBeTruthy();
+  expect(button('move all left').disabled).toBe(true);
   confirmed = true;
   refresh();
+  expect(button('move all left').disabled).toBe(false);
   left = initial;
   refresh();
   expect(button('move all right').disabled).toBe(false);
