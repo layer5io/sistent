@@ -5,6 +5,7 @@ export function useAssignmentResult<
   R extends {
     status?: string;
     requestId?: string;
+    refetch?: () => unknown;
     startedTimeStamp?: number;
     data?: unknown;
     currentData?: unknown;
@@ -39,6 +40,33 @@ export function useAssignmentResult<
     query.status === 'fulfilled' &&
     (query.startedTimeStamp! > restartedAt ||
       (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
+  const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
+  useEffect(() => {
+    if (
+      !tracked ||
+      !matches ||
+      query.isFetching ||
+      !query.refetch ||
+      (query.status !== 'fulfilled' && query.status !== 'rejected') ||
+      query.startedTimeStamp! > restartedAt ||
+      fresh ||
+      (observed.current?.generation === restartedAt && observed.current.id === query.requestId) ||
+      (replaced.current?.generation === restartedAt && replaced.current.id === query.requestId)
+    )
+      return;
+    replaced.current = { id: query.requestId!, generation: restartedAt };
+    query.refetch();
+  }, [
+    tracked,
+    matches,
+    query.isFetching,
+    query.refetch,
+    query.status,
+    query.requestId,
+    query.startedTimeStamp,
+    restartedAt,
+    fresh
+  ]);
   const data =
     matches && !query.isFetching && (!tracked || fresh)
       ? 'currentData' in query
@@ -133,7 +161,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     if (writes) {
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
     } else pending.current.clear();
-    setState({ page: 0, pages: [], totalCount: Infinity });
+    if (!writes || writes.size) setState({ page: 0, pages: [], totalCount: Infinity });
   };
 
   return {
@@ -141,7 +169,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     pageSize,
     items,
     restartedAt: restartedAt.current,
-    refetchOnMountOrArgChange: restartedAt.current !== undefined,
+    refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
     unloadedCount: totalCount - rawItems.length,
     replace,
     clear,
@@ -168,7 +196,7 @@ interface Move<T> {
   item: T;
   assigned: boolean;
   saved: boolean;
-  failed?: boolean;
+  attempted?: boolean;
 }
 
 // A page can arrive on either side of a move, including a refresh after a partial save.
@@ -242,25 +270,20 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       return;
     }
 
-    if (
-      assigned.refetchOnMountOrArgChange ||
-      results.some((result) => result.status === 'fulfilled')
-    ) {
-      const next = new Map(moves);
-      const writes = new Map<string, boolean>();
-      results.forEach((result, index) => {
-        const [id, move] = changes[index];
-        if (result.status !== 'fulfilled') {
-          next.set(id, { ...move, failed: true });
-          return;
-        }
-        writes.set(id, move.assigned);
-        next.set(id, { ...move, saved: move.assigned, failed: false });
-      });
-      setMoves(next);
-      available.clear(writes, false);
-      assigned.clear(writes, true);
-    }
+    const next = new Map(moves);
+    const writes = new Map<string, boolean>();
+    results.forEach((result, index) => {
+      const [id, move] = changes[index];
+      if (result.status !== 'fulfilled') {
+        next.set(id, { ...move, attempted: move.assigned });
+        return;
+      }
+      writes.set(id, move.assigned);
+      next.set(id, { ...move, saved: move.assigned, attempted: undefined });
+    });
+    setMoves(next);
+    available.clear(writes, false);
+    assigned.clear(writes, true);
     setSaveStatus('error');
   };
 
@@ -269,13 +292,12 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       let next = previous;
       for (const [id, move] of previous) {
         if (
-          !move.failed ||
-          move.assigned === move.saved ||
-          (move.assigned ? !ids.has(id) : !complete || ids.has(id))
+          move.attempted === undefined ||
+          (move.attempted ? !ids.has(id) : !complete || ids.has(id))
         )
           continue;
         if (next === previous) next = new Map(previous);
-        next.set(id, { ...move, saved: move.assigned });
+        next.set(id, { ...move, saved: move.attempted, attempted: undefined });
       }
       return next;
     });
@@ -295,7 +317,12 @@ export default function useAssignmentEditor<T extends { id?: string }>({
         next ??= new Map(moves);
         // Moving an item back puts it at the end of the destination list.
         next.delete(id);
-        next.set(id, { item, assigned, saved: moves.get(id)?.saved ?? !assigned });
+        next.set(id, {
+          ...moves.get(id),
+          item,
+          assigned,
+          saved: moves.get(id)?.saved ?? !assigned
+        });
       }
     };
     recordMoves(items, before, true);

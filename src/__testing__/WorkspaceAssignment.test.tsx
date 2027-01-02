@@ -1,4 +1,6 @@
+import { ApiProvider, createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentType, PropsWithChildren } from 'react';
 import AssignmentModal from '../custom/Workspaces/AssignmentModal';
 import useDesignAssignment from '../custom/Workspaces/hooks/useDesignAssignment';
 import useEnvironmentAssignment from '../custom/Workspaces/hooks/useEnvironmentAssignment';
@@ -38,7 +40,8 @@ function renderAssignment(
   queryOverride?: (
     args: { filter?: string; page: number },
     options: { skip: boolean; refetchOnMountOrArgChange?: boolean }
-  ) => unknown
+  ) => unknown,
+  wrapper?: ComponentType<PropsWithChildren<object>>
 ) {
   const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
@@ -111,7 +114,7 @@ function renderAssignment(
     );
   }
 
-  const { rerender } = render(<Editor />);
+  const { rerender } = render(<Editor />, { wrapper });
   click('Open');
   fireEvent.click(screen.getByText(available.name));
   click('move selected right');
@@ -381,6 +384,60 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
   ]);
+});
+
+it('recovers a reused RTK request and preserves an undo after a lost response', async () => {
+  const cached = Promise.withResolvers<void>();
+  const current = Promise.withResolvers<void>();
+  const queryFn = jest
+    .fn()
+    .mockImplementationOnce(async () => {
+      await cached.promise;
+      return { data: { teams: [], totalCount: 0 } };
+    })
+    .mockImplementation(async () => {
+      await current.promise;
+      return { data: { teams: [available, existing], totalCount: 2 } };
+    });
+  const api = createApi({
+    baseQuery: fakeBaseQuery(),
+    endpoints: (build) => ({
+      teams: build.query<
+        { teams: (typeof available)[]; totalCount: number },
+        { page: number; filter?: string }
+      >({ queryFn })
+    })
+  });
+  const left = { teams: [available], totalCount: 1 };
+  const { assign, unassign } = renderAssignment(
+    'team',
+    [available],
+    (args, options) => {
+      const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
+      if (!options.skip && !options.refetchOnMountOrArgChange)
+        expect(options.refetchOnMountOrArgChange).toBeUndefined();
+      return args.filter ? { data: left } : result;
+    },
+    ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
+  );
+  expect(queryFn).toHaveBeenCalledTimes(1);
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  expect(button('Save').disabled).toBe(true);
+  await act(async () => cached.resolve());
+  await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+  await act(async () => current.resolve());
+  await screen.findByText(existing.name);
+  expect(assigned().queryByText(available.name)).toBeNull();
+  expect(button('Save').disabled).toBe(false);
+  unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await expectClosed();
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
 });
 
 it('accepts a post-save reversal and reconciles only a complete fresh assigned list', async () => {
