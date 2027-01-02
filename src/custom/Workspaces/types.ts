@@ -17,7 +17,8 @@ export type AssignmentSaveStatus = 'idle' | 'saving' | 'error';
 
 /**
  * The available and assigned totals include staged moves and unloaded rows.
- * Either total can be Infinity while its side awaits a page count.
+ * Either total can be Infinity while its count is unknown, paging is paused,
+ * or its pages are inconsistent. This keeps bulk moves disabled on that side.
  */
 export interface AssignmentHookResult<T> {
   data: T[];
@@ -35,7 +36,9 @@ export interface AssignmentHookResult<T> {
   isActivityOccurred?: (allItems: T[]) => boolean;
   disableTransferButton: boolean;
   saveStatus?: AssignmentSaveStatus;
+  /** Save is blocked until a list confirms the outcome of a write the user has since undone. */
   unconfirmedUndo?: boolean;
+  /** Retries failed list reads while preserving staged moves. */
   retryLoad?: () => void;
   assignedItems: T[];
 }
