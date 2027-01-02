@@ -413,12 +413,20 @@ function applyMoves<T extends { id?: string }>(
   moves: Map<string, Move<T>>,
   assigned: boolean
 ) {
-  if (!moves.size) return items;
-  const rows = items.filter((item) => item.id === undefined || !moves.has(item.id));
+  if (!moves.size) return { rows: items, stale: false };
+  // A fresh response on one side may have confirmed a lost write while the other
+  // side still contains its old row. Hiding that row does not make the page complete.
+  let stale = false;
+  const rows = items.filter((item) => {
+    const move = item.id === undefined ? undefined : moves.get(item.id);
+    if (!move) return true;
+    if (move.attempted === undefined && move.saved !== assigned) stale = true;
+    return false;
+  });
   for (const move of moves.values()) {
     if (move.assigned === assigned) rows.push(move.item);
   }
-  return rows;
+  return { rows, stale };
 }
 
 export default function useAssignmentEditor<T extends { id?: string }>({
@@ -432,8 +440,11 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   const [saveStatus, setSaveStatus] = useState<AssignmentSaveStatus>('idle');
   const saving = useRef(false);
 
-  const data = useMemo(() => applyMoves(available.items, moves, false), [available.items, moves]);
-  const assignedItems = useMemo(
+  const { rows: data, stale: staleAvailable } = useMemo(
+    () => applyMoves(available.items, moves, false),
+    [available.items, moves]
+  );
+  const { rows: assignedItems, stale: staleAssigned } = useMemo(
     () => applyMoves(assigned.items, moves, true),
     [assigned.items, moves]
   );
@@ -577,8 +588,10 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       return {
         data,
         workspaceData: assignedItems,
-        availableTotalCount: available.unloadedCount + data.length,
-        assignedTotalCount: assigned.unloadedCount + assignedItems.length,
+        availableTotalCount: staleAvailable ? Infinity : available.unloadedCount + data.length,
+        assignedTotalCount: staleAssigned
+          ? Infinity
+          : assigned.unloadedCount + assignedItems.length,
         assignModal,
         handleAssignModal,
         handleAssignModalClose,

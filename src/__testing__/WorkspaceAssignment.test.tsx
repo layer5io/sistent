@@ -790,6 +790,36 @@ it('retains a confirmed move when a fresh prefix does not cover the stale tail',
   expect(button('move all right').disabled).toBe(true);
 });
 
+it('keeps bulk moves disabled when the opposite list confirms a lost write before a stale tail', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const initial = { teams: [available, ...rows.slice(0, 24)], totalCount: 26 };
+  const prefix = { teams: [existing, ...rows.slice(0, 24)], totalCount: 26 };
+  const right = { teams: [existing], totalCount: 1 };
+  const applied = { teams: [available], totalCount: 1 };
+  let tail = { teams: [available], totalCount: 26 };
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args, options) => {
+    if (!options.refetchOnMountOrArgChange) return { data: args.filter ? initial : right };
+    if (args.filter && args.page) return { data: tail, fulfilledTimeStamp: 1 };
+    return { data: args.filter ? prefix : applied, fulfilledTimeStamp: Date.now() + 1000 };
+  });
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  await act(async () => {
+    click('Save');
+  });
+  scrollToEnd('left');
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('Save').disabled).toBe(true);
+  expect(button('move all right').disabled).toBe(true);
+  tail = { teams: [rows[24]], totalCount: 26 };
+  refresh();
+  expect(screen.getByText('Team 24')).toBeTruthy();
+  expect(button('move all right').disabled).toBe(false);
+  expect(assign).toHaveBeenCalledTimes(1);
+});
+
 it('restores bulk eligibility when a corrected final page replaces an overlap', () => {
   const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
   const left = { teams: [available], totalCount: 1 };
