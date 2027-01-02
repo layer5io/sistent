@@ -282,6 +282,7 @@ const DesignTable: React.FC<DesignTableProps> = ({
         originalLeftCount={designAssignment.data?.length || 0}
         originalRightCount={designAssignment.assignedItems?.length || 0}
         onAssign={designAssignment.handleAssign}
+        saveStatus={designAssignment.saveStatus}
         disableTransfer={designAssignment.disableTransferButton}
         helpText={`Assign Designs to ${workspaceName}`}
         isAssignAllowed={isAssignAllowed}

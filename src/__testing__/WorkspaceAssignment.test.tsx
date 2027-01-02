@@ -1,0 +1,171 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import AssignmentModal from '../custom/Workspaces/AssignmentModal';
+import useDesignAssignment from '../custom/Workspaces/hooks/useDesignAssignment';
+import useEnvironmentAssignment from '../custom/Workspaces/hooks/useEnvironmentAssignment';
+import useTeamAssignment from '../custom/Workspaces/hooks/useTeamAssignment';
+import useViewAssignment from '../custom/Workspaces/hooks/useViewsAssignment';
+import { SistentThemeProvider } from '../theme';
+
+const originalObserver = window.IntersectionObserver;
+beforeAll(() => {
+  window.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+});
+afterAll(() => {
+  window.IntersectionObserver = originalObserver;
+});
+
+const workspaceId = 'workspace';
+const available = { id: 'new', name: 'New item' };
+const existing = { id: 'old', name: 'Existing item' };
+
+function renderAssignment(kind: 'design' | 'view' | 'team' | 'environment') {
+  const left = { [`${kind}s`]: [available], totalCount: 1 };
+  const right = { [`${kind}s`]: [existing], totalCount: 1 };
+  const query = ({ filter }: { filter?: string }) => ({ data: filter ? left : right });
+  const assign = jest.fn();
+  const unassign = jest.fn();
+  const useAssignment = {
+    design: () =>
+      useDesignAssignment({
+        workspaceId,
+        isDesignsVisible: true,
+        useGetDesignsOfWorkspaceQuery: query,
+        useAssignDesignToWorkspaceMutation: () => [assign],
+        useUnassignDesignFromWorkspaceMutation: () => [unassign]
+      }),
+    view: () =>
+      useViewAssignment({
+        workspaceId,
+        isViewsVisible: true,
+        useGetViewsOfWorkspaceQuery: query,
+        useAssignViewToWorkspaceMutation: () => [assign],
+        useUnassignViewFromWorkspaceMutation: () => [unassign]
+      }),
+    team: () =>
+      useTeamAssignment({
+        workspaceId,
+        isTeamsVisible: true,
+        useGetTeamsOfWorkspaceQuery: query,
+        useAssignTeamToWorkspaceMutation: () => [assign],
+        useUnassignTeamFromWorkspaceMutation: () => [unassign]
+      }),
+    environment: () =>
+      useEnvironmentAssignment({
+        workspaceId,
+        isEnvironmentsVisible: true,
+        useGetEnvironmentsOfWorkspaceQuery: query,
+        useAssignEnvironmentToWorkspaceMutation: () => [assign],
+        useUnassignEnvironmentFromWorkspaceMutation: () => [unassign]
+      })
+  }[kind];
+
+  function Editor() {
+    const editor = useAssignment();
+    return (
+      <SistentThemeProvider>
+        <button onClick={editor.handleAssignModal}>Open</button>
+        <AssignmentModal
+          open={editor.assignModal}
+          onClose={editor.handleAssignModalClose}
+          title="Assign items"
+          name="Items"
+          headerIcon={<span />}
+          emptyStateIcon={<span />}
+          assignableData={editor.data}
+          originalAssignedData={editor.workspaceData}
+          handleAssignedData={editor.handleAssignData}
+          handleAssignablePage={editor.handleAssignablePage}
+          handleAssignedPage={editor.handleAssignedPage}
+          originalLeftCount={1}
+          originalRightCount={1}
+          isAssignAllowed
+          isRemoveAllowed
+          onAssign={editor.handleAssign}
+          saveStatus={editor.saveStatus}
+          disableTransfer={editor.disableTransferButton}
+          helpText="Assign items"
+        />
+      </SistentThemeProvider>
+    );
+  }
+
+  render(<Editor />);
+  click('Open');
+  fireEvent.click(screen.getByText(available.name));
+  click('move selected right');
+  return { assign, unassign };
+}
+
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const click = (name: string) => fireEvent.click(button(name));
+const assigned = () => within(screen.getAllByRole('list')[1]);
+const expectClosed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+it.each(['design', 'view', 'team', 'environment'] as const)(
+  'keeps a failed %s assignment available to retry until the request succeeds',
+  async (kind) => {
+    const { assign, unassign } = renderAssignment(kind);
+    const save = Promise.withResolvers<void>();
+    const retry = Promise.withResolvers<void>();
+    assign.mockReturnValueOnce({ unwrap: () => save.promise });
+    assign.mockReturnValueOnce({ unwrap: () => retry.promise });
+    click('Save');
+    const payload = { workspaceId, [`${kind}Id`]: available.id };
+    expect(assign).toHaveBeenCalledWith(payload);
+    expect(button('Saving…').disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('modal-close-btn'));
+    expect(assigned().getByText(available.name)).toBeTruthy();
+
+    await act(async () => save.reject({ status: 503 }));
+    expect(screen.getByRole('alert').textContent).toMatch(/try again/i);
+    expect(assigned().getByText(available.name)).toBeTruthy();
+    expect(button('Save').disabled).toBe(false);
+    click('Save');
+    expect(assign).toHaveBeenCalledTimes(2);
+    expect(assign).toHaveBeenLastCalledWith(payload);
+    expect(unassign).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => retry.resolve());
+    await expectClosed();
+  }
+);
+
+it('waits for the whole batch and retries only the failed removal', async () => {
+  const { assign, unassign } = renderAssignment('team');
+  fireEvent.click(screen.getByText(existing.name));
+  click('move selected left');
+  const addition = Promise.withResolvers<void>();
+  assign.mockReturnValue({ unwrap: () => addition.promise });
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  await act(async () => {
+    click('Save');
+  });
+  expect(button('Saving…').disabled).toBe(true);
+  await act(async () => addition.resolve());
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(assigned().queryByText(existing.name)).toBeNull();
+  click('Save');
+  await expectClosed();
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign).toHaveBeenCalledTimes(2);
+  expect(unassign).toHaveBeenLastCalledWith({ workspaceId, teamId: existing.id });
+});
+
+it('clears the failed draft on explicit cancellation, even with cached query results', async () => {
+  const { assign } = renderAssignment('design');
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  click('Cancel');
+  await expectClosed();
+  click('Open');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(assigned().getByText(existing.name)).toBeTruthy();
+  expect(assigned().queryByText(available.name)).toBeNull();
+  expect(button('Save').disabled).toBe(true);
+});

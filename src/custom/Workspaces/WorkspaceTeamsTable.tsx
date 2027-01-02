@@ -179,6 +179,7 @@ const TeamsTable: React.FC<TeamsTableProps> = ({
         originalLeftCount={teamAssignment.data?.length || 0}
         originalRightCount={teamsOfWorkspace?.totalCount || 0}
         onAssign={teamAssignment.handleAssign}
+        saveStatus={teamAssignment.saveStatus}
         disableTransfer={teamAssignment.disableTransferButton}
         helpText={`Assign Teams to ${workspaceName}`}
         isAssignAllowed={isAssignTeamAllowed}

@@ -400,6 +400,7 @@ const WorkspaceViewsTable: React.FC<ViewsTableProps> = ({
         originalLeftCount={viewAssignment.data?.length || 0}
         originalRightCount={viewsOfWorkspace?.totalCount || 0}
         onAssign={viewAssignment.handleAssign}
+        saveStatus={viewAssignment.saveStatus}
         disableTransfer={viewAssignment.disableTransferButton}
         helpText={`Assign Views to ${workspaceName}`}
         isAssignAllowed={isAssignAllowed}

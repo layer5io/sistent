@@ -13,6 +13,8 @@ export type CanonicalWorkspace = WorkspaceComponents['schemas']['Workspace'];
 export type CanonicalEnvironment = EnvironmentComponents['schemas']['Environment'];
 export type CanonicalTeam = TeamComponents['schemas']['Team'];
 
+export type AssignmentSaveStatus = 'idle' | 'saving' | 'error';
+
 export interface AssignmentHookResult<T> {
   data: T[];
   workspaceData: T[];
@@ -25,6 +27,7 @@ export interface AssignmentHookResult<T> {
   handleAssignData: (data: T[]) => void;
   isActivityOccurred?: (allItems: T[]) => boolean;
   disableTransferButton: boolean;
+  saveStatus?: AssignmentSaveStatus;
   assignedItems: T[];
 }
 

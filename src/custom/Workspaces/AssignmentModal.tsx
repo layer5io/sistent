@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Divider } from '../../base';
+import { Alert, Divider } from '../../base';
 import { Modal, ModalBody, ModalButtonPrimary, ModalButtonSecondary, ModalFooter } from '../Modal';
 import { TransferList } from '../TransferModal/TransferList';
 import { ModalActionDiv } from './styles';
+import type { AssignmentSaveStatus } from './types';
 
 interface AssignmentModalProps {
   open: boolean;
@@ -19,6 +20,7 @@ interface AssignmentModalProps {
   originalLeftCount: number;
   originalRightCount: number;
   onAssign: () => void;
+  saveStatus?: AssignmentSaveStatus;
   disableTransfer: boolean;
   isAssignAllowed: boolean;
   isRemoveAllowed: boolean;
@@ -55,6 +57,7 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
   originalLeftCount,
   originalRightCount,
   onAssign,
+  saveStatus = 'idle',
   disableTransfer,
   isAssignAllowed,
   isRemoveAllowed,
@@ -72,6 +75,7 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
   isAssignAllowedViews = false,
   isRemoveAllowedViews = false
 }) => {
+  const saving = saveStatus === 'saving';
   return (
     <Modal
       open={open}
@@ -95,8 +99,8 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
           assignedPage={handleAssignedPage}
           originalLeftCount={originalLeftCount}
           originalRightCount={originalRightCount}
-          leftPermission={isAssignAllowed}
-          rightPermission={isRemoveAllowed}
+          leftPermission={!saving && isAssignAllowed}
+          rightPermission={!saving && isRemoveAllowed}
           transferComponentType={''}
         />
         <Divider
@@ -121,17 +125,22 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
             assignedPage={handleAssignedViewsPage || (() => {})}
             originalLeftCount={originalLeftViewsCount ?? 0}
             originalRightCount={originalRightViewsCount ?? 0}
-            leftPermission={isAssignAllowedViews}
-            rightPermission={isRemoveAllowedViews}
+            leftPermission={!saving && isAssignAllowedViews}
+            rightPermission={!saving && isRemoveAllowedViews}
             transferComponentType={''}
           />
         )}
       </ModalBody>
+      {saveStatus === 'error' && !disableTransfer && (
+        <Alert severity="error">Some changes could not be saved. Click Save to try again.</Alert>
+      )}
       <ModalFooter variant="filled" helpText={helpText}>
         <ModalActionDiv>
-          <ModalButtonSecondary onClick={onClose}>Cancel</ModalButtonSecondary>
-          <ModalButtonPrimary onClick={onAssign} disabled={disableTransfer}>
-            Save
+          <ModalButtonSecondary onClick={onClose} disabled={saving}>
+            Cancel
+          </ModalButtonSecondary>
+          <ModalButtonPrimary onClick={onAssign} disabled={saving || disableTransfer}>
+            {saving ? 'Saving…' : 'Save'}
           </ModalButtonPrimary>
         </ModalActionDiv>
       </ModalFooter>

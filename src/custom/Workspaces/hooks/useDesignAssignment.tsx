@@ -3,11 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-
-interface AddedAndRemovedDesigns {
-  addedDesignsIds: string[];
-  removedDesignsIds: string[];
-}
+import useAssignmentEditor from './useAssignmentEditor';
 
 interface useDesignAssignmentProps {
   workspaceId: string;
@@ -29,10 +25,20 @@ const useDesignAssignment = ({
   const designsPageSize = 25;
   const [designsOfWorkspacePage, setDesignsOfWorkspacePage] = useState<number>(0);
   const [workspaceDesignsData, setWorkspaceDesignsData] = useState<Pattern[]>([]);
-  const [assignDesignModal, setAssignDesignModal] = useState<boolean>(false);
-  const [skipDesigns, setSkipDesigns] = useState<boolean>(true);
-  const [disableTransferButton, setDisableTransferButton] = useState<boolean>(true);
-  const [assignedDesigns, setAssignedDesigns] = useState<Pattern[]>([]);
+  const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
+  const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
+  const editor = useAssignmentEditor({
+    workspaceData: workspaceDesignsData,
+    assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
+    unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap(),
+    reset: () => {
+      setDesignsData([]);
+      setWorkspaceDesignsData([]);
+      setDesignsPage(0);
+      setDesignsOfWorkspacePage(0);
+    }
+  });
+  const skipDesigns = !editor.assignModal || editor.saveStatus !== 'idle';
 
   const { data: designs } = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
@@ -57,30 +63,15 @@ const useDesignAssignment = ({
     }
   );
 
-  const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
-  const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
+  useEffect(() => {
+    if (skipDesigns || !designs?.designs) return;
+    setDesignsData((prev) => [...prev, ...designs.designs]);
+  }, [designs, skipDesigns]);
 
   useEffect(() => {
-    const designsDataRtk = designs?.designs ? designs.designs : [];
-    setDesignsData((prevData) => [...prevData, ...designsDataRtk]);
-  }, [designs]);
-
-  useEffect(() => {
-    const designsOfWorkspaceDataRtk = designsOfWorkspace?.designs ? designsOfWorkspace.designs : [];
-    setWorkspaceDesignsData((prevData) => [...prevData, ...designsOfWorkspaceDataRtk]);
-  }, [designsOfWorkspace]);
-
-  const handleAssignDesignModal = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignDesignModal(true);
-    setSkipDesigns(false);
-  };
-
-  const handleAssignDesignModalClose = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignDesignModal(false);
-    setSkipDesigns(true);
-  };
+    if (skipDesigns || !designsOfWorkspace?.designs) return;
+    setWorkspaceDesignsData((prev) => [...prev, ...designsOfWorkspace.designs]);
+  }, [designsOfWorkspace, skipDesigns]);
 
   const handleAssignablePageDesign = (): void => {
     const pagesCount = Math.ceil(Number(designs?.totalCount) / designsPageSize);
@@ -96,64 +87,12 @@ const useDesignAssignment = ({
     }
   };
 
-  const getAddedAndRemovedDesigns = (allAssignedDesigns: Pattern[]): AddedAndRemovedDesigns => {
-    const originalDesignsIds = workspaceDesignsData.map((design) => design.id);
-    const updatedDesignsIds = allAssignedDesigns.map((design) => design.id);
-
-    const addedDesignsIds = updatedDesignsIds.filter((id) => !originalDesignsIds.includes(id));
-    const removedDesignsIds = originalDesignsIds.filter((id) => !updatedDesignsIds.includes(id));
-
-    return { addedDesignsIds, removedDesignsIds };
-  };
-
-  const isDesignsActivityOccurred = (allAssignedDesigns: Pattern[]): boolean => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(allAssignedDesigns);
-    return addedDesignsIds.length > 0 || removedDesignsIds.length > 0;
-  };
-
-  const handleAssignDesigns = async (): Promise<void> => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(assignedDesigns);
-
-    addedDesignsIds.map((id) =>
-      assignDesignToWorkspace({
-        workspaceId,
-        designId: id
-      }).unwrap()
-    );
-
-    removedDesignsIds.map((id) =>
-      unassignDesignFromWorkspace({
-        workspaceId,
-        designId: id
-      }).unwrap()
-    );
-
-    setDesignsData([]);
-    setWorkspaceDesignsData([]);
-    setDesignsPage(0);
-    setDesignsOfWorkspacePage(0);
-    handleAssignDesignModalClose();
-  };
-
-  const handleAssignDesignsData = (updatedAssignedData: Pattern[]): void => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(updatedAssignedData);
-    setDisableTransferButton(!(addedDesignsIds.length > 0 || removedDesignsIds.length > 0));
-    setAssignedDesigns(updatedAssignedData);
-  };
-
   return {
+    ...editor,
     data: designsData,
     workspaceData: workspaceDesignsData,
-    assignModal: assignDesignModal,
-    handleAssignModal: handleAssignDesignModal,
-    handleAssignModalClose: handleAssignDesignModalClose,
     handleAssignablePage: handleAssignablePageDesign,
-    handleAssignedPage: handleAssignedPageDesign,
-    handleAssign: handleAssignDesigns,
-    handleAssignData: handleAssignDesignsData,
-    isActivityOccurred: isDesignsActivityOccurred,
-    disableTransferButton,
-    assignedItems: assignedDesigns
+    handleAssignedPage: handleAssignedPageDesign
   };
 };
 

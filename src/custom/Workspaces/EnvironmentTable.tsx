@@ -318,6 +318,7 @@ const EnvironmentTable: React.FC<EnvironmentTableProps> = ({
         originalLeftCount={environmentAssignment.data?.length || 0}
         originalRightCount={environmentsOfWorkspace?.totalCount || 0}
         onAssign={environmentAssignment.handleAssign}
+        saveStatus={environmentAssignment.saveStatus}
         disableTransfer={environmentAssignment.disableTransferButton}
         helpText={`Assign Environments to ${workspaceName}`}
         isAssignAllowed={isAssignAllowed}
