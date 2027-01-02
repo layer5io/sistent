@@ -98,8 +98,10 @@ export function useAssignmentResult<
   }>();
   const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
   const readCutoff = (activeRead && replacement?.fulfilledTimeStamp) || 0;
+  const awaitingDelivery =
+    activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead);
   const newerDelivery =
-    (activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead)) &&
+    awaitingDelivery &&
     matches &&
     !waiting &&
     !query.isError &&
@@ -183,7 +185,7 @@ export function useAssignmentResult<
     currentRequest
   ]);
   const failed =
-    (activeRead === 'rejected' && !newerDelivery) ||
+    (awaitingDelivery && !newerDelivery) ||
     query.status === 'rejected' ||
     query.isError ||
     !!query.error;

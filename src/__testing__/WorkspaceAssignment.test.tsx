@@ -564,6 +564,7 @@ it.each(['untimestamped', 'rejected', 'resolved', 'void'])(
   'resolves an undo when a withheld page arrives after its retry rejected (%s)',
   async (outcome) => {
     const timestamped = outcome !== 'untimestamped';
+    const stale = { teams: [{ id: 'stale', name: 'Stale team' }], totalCount: 1 };
     const left = { teams: [available], totalCount: 1 };
     const right = { teams: [existing], totalCount: 1 };
     const confirmed = { teams: [existing, available], totalCount: 2 };
@@ -575,7 +576,7 @@ it.each(['untimestamped', 'rejected', 'resolved', 'void'])(
       if (args.filter) return {};
       if (phase === 'failed') return { error: { status: 503 }, refetch, fulfilledTimeStamp };
       if (phase === 'stale' && fulfilledTimeStamp !== undefined) {
-        return { data: right, refetch, fulfilledTimeStamp: fulfilledTimeStamp - 1 };
+        return { data: stale, refetch, fulfilledTimeStamp: fulfilledTimeStamp - 1 };
       }
       return {
         data: phase === 'delivered' ? confirmed : undefined,
@@ -600,7 +601,10 @@ it.each(['untimestamped', 'rejected', 'resolved', 'void'])(
       expect(button('Save').disabled).toBe(true);
       if (outcome === 'resolved') refetch.mockResolvedValueOnce(undefined);
       if (outcome === 'void') refetch.mockReturnValueOnce(undefined);
-      await act(async () => click('Retry loading'));
+      click('Retry loading');
+      expect(assigned().queryByText('Stale team')).toBeNull();
+      await screen.findByRole('button', { name: 'Retry loading' });
+      expect(assigned().queryByText('Stale team')).toBeNull();
       expect(button('Save').disabled).toBe(true);
       phase = 'waiting';
       refresh();
