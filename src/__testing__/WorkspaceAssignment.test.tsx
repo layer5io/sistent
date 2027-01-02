@@ -835,6 +835,33 @@ it('keeps bulk moves disabled when the opposite list confirms a lost write befor
   expect(assign).toHaveBeenCalledTimes(1);
 });
 
+it('enables bulk assignment after a fresh assigned page confirms a reversal', async () => {
+  const initial = { teams: [available], totalCount: 1 };
+  const empty = { teams: [], totalCount: 0 };
+  const right = { teams: [existing], totalCount: 1 };
+  let left = initial;
+  let confirmed = false;
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => ({
+    data: args.filter ? left : right,
+    fulfilledTimeStamp: !args.filter && confirmed ? Date.now() + 1000 : undefined
+  }));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  left = empty;
+  await act(async () => click('Save'));
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  await act(async () => click('Save'));
+  expect(unassign).toHaveBeenCalledWith({ workspaceId, teamId: available.id });
+  confirmed = true;
+  refresh();
+  left = initial;
+  refresh();
+  expect(button('move all right').disabled).toBe(false);
+});
+
 it('restores bulk eligibility when a corrected final page replaces an overlap', () => {
   const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
   const left = { teams: [available], totalCount: 1 };

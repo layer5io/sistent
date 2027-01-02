@@ -5,7 +5,7 @@ interface AssignmentPages<T> {
   items: T[];
   pageSize: number;
   unloadedCount: number;
-  clear: (writes?: Map<string, boolean>, assigned?: boolean) => void;
+  clear: (writes?: Map<string, boolean>, assigned?: boolean, rejected?: string[]) => void;
   loadNext: () => void;
 }
 
@@ -354,11 +354,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     );
   };
 
-  const clear = (writes?: Map<string, boolean>, assigned?: boolean) => {
+  const clear = (writes?: Map<string, boolean>, assigned?: boolean, rejected?: string[]) => {
     freshPrefixLength.current = 0;
     rebuilt.current = 'unused';
     restartedAt.current = writes ? Date.now() : undefined;
     if (writes) {
+      for (const id of rejected ?? []) pending.current.delete(id);
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
     } else pending.current.clear();
     setState((current) => ({
@@ -496,9 +497,11 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     const next = new Map(moves);
     const writes = new Map<string, boolean>();
+    const rejected: string[] = [];
     results.forEach((result, index) => {
       const [id, move] = changes[index];
       if (result.status !== 'fulfilled') {
+        rejected.push(id);
         next.set(id, { ...move, attempted: move.assigned });
         return;
       }
@@ -506,8 +509,8 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       next.set(id, { ...move, saved: move.assigned, attempted: undefined });
     });
     setMoves(next);
-    available.clear(writes, false);
-    assigned.clear(writes, true);
+    available.clear(writes, false, rejected);
+    assigned.clear(writes, true, rejected);
     setSaveStatus('error');
   };
 
