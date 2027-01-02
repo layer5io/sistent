@@ -102,20 +102,21 @@ export function useAssignmentResult<
   const page = args.page;
   const retriedPages = useRef(new Map<number, number>());
   useEffect(() => {
-    retryPage.current =
+    const refetch =
       tracked && matches && query.status === 'rejected' && !query.isFetching
         ? query.refetch
         : undefined;
+    retryPage.current = shortList ? undefined : refetch;
     if (
       shortList &&
       typeof page === 'number' &&
       restartedAt !== undefined &&
-      retryPage.current &&
+      refetch &&
       retriedPages.current.get(page) !== restartedAt &&
       query.startedTimeStamp! >= restartedAt
     ) {
       retriedPages.current.set(page, restartedAt);
-      retryPage.current();
+      refetch();
     }
   }, [
     shortList,

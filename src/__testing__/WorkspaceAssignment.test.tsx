@@ -690,6 +690,7 @@ it('retries a rejected short first page once while the sentinel stays visible', 
   expect(refetch).toHaveBeenCalledTimes(1);
   requestId = 'second failure';
   refresh();
+  scrollToEnd('left');
   expect(refetch).toHaveBeenCalledTimes(1);
   expect(assign).toHaveBeenCalledTimes(1);
   expect(unassign).toHaveBeenCalledTimes(1);
@@ -707,8 +708,9 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
   const right = { teams: [existing], totalCount: 1 };
   let status = 'fulfilled';
   let tailStatus = 'rejected';
-  const refetch = jest.fn(() => {
-    status = 'pending';
+  const refetch = jest.fn((side: string, page: number) => {
+    if (side === 'available' && page === 0) status = 'fulfilled';
+    if (side === 'available' && page === 1) tailStatus = 'fulfilled';
   });
   const { assign, refresh } = renderAssignment('team', rows, (args) => ({
     originalArgs: args,
@@ -716,7 +718,7 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
     startedTimeStamp: Date.now() + 1000,
     requestId: String(args.page),
     currentData: args.filter ? pages[args.page] : right,
-    refetch
+    refetch: () => refetch(args.filter ? 'available' : 'assigned', args.page)
   }));
   assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
   for (const row of rows.slice(1, -1)) fireEvent.click(screen.getByText(row.name));
@@ -728,24 +730,12 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
   scrollToEnd('left');
   status = 'rejected';
   refresh();
-  expect(refetch).toHaveBeenCalledTimes(1);
-  expect(assign).toHaveBeenCalledTimes(24);
+  expect(refetch.mock.calls).toEqual([['available', 0]]);
   refresh();
-  status = 'rejected';
-  refresh();
-  expect(refetch).toHaveBeenCalledTimes(1);
-  scrollToEnd('left');
-  expect(refetch).toHaveBeenCalledTimes(2);
-  refresh();
-  expect(screen.queryByText('Last team')).toBeNull();
-
-  status = 'fulfilled';
-  refresh();
-  expect(refetch).toHaveBeenCalledTimes(3);
-  expect(screen.queryByText('Last team')).toBeNull();
-  refresh();
-  expect(refetch).toHaveBeenCalledTimes(3);
-  tailStatus = 'fulfilled';
+  expect(refetch.mock.calls).toEqual([
+    ['available', 0],
+    ['available', 1]
+  ]);
   refresh();
   expect(screen.getByText('Last team')).toBeTruthy();
   expect(assign).toHaveBeenCalledTimes(24);
