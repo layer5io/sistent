@@ -288,16 +288,17 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
 
   const fresh = pages([...teams.slice(1), { id: '52', name: 'Team 52' }]);
   left[0] = fresh[0];
-  right = pages([existing, available]);
+  right = pages([available, { id: 'other', name: 'Other assigned' }]);
   refresh();
+  expect(assigned().getByText('Other assigned')).toBeTruthy();
   expect(screen.getByText('Team 26')).toBeTruthy();
   expect(button('move all right').disabled).toBe(true);
   scrollToEnd('left');
   expect(screen.getAllByText('Team 26')).toHaveLength(1);
   expect(screen.queryByText('Team 50')).toBeNull();
-  scrollToEnd('left');
   left = fresh;
   refresh();
+  scrollToEnd('left');
   expect(screen.getByText('Team 51')).toBeTruthy();
   expect(button('move all right').disabled).toBe(true);
   scrollToEnd('left');
@@ -315,6 +316,35 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
   ]);
+});
+
+it('uses the refreshed total and recovers when the earlier assigned page was stale', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Assigned ${i}` }));
+  const left = { teams: [available], totalCount: 1 };
+  const right = [
+    { teams: rows, totalCount: 25 },
+    { teams: [rows[24], existing], totalCount: 27 }
+  ];
+  const requested: number[] = [];
+  const { assign, refresh } = renderAssignment('team', [available], ({ filter, page }) => {
+    if (!filter) requested.push(page);
+    return { data: filter ? left : right[page] };
+  });
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  right[0] = { teams: rows, totalCount: 27 };
+  refresh();
+  scrollToEnd('right');
+  expect(requested).toContain(1);
+  expect(assigned().queryByText(existing.name)).toBeNull();
+  right[0] = { teams: [{ id: 'first', name: 'New first' }, ...rows.slice(0, 24)], totalCount: 27 };
+  refresh();
+  expect(assigned().getByText('New first')).toBeTruthy();
+  scrollToEnd('right');
+  expect(assigned().getByText(existing.name)).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all left').disabled).toBe(false);
 });
 
 it('moves all selectable views on either side of a complete page', async () => {

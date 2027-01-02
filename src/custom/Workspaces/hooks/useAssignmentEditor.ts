@@ -23,9 +23,8 @@ export function currentAssignmentData<
 // A cached result and its refresh are two versions of the same page, not two pages.
 export function useAssignmentPages<T extends { id?: string }>(selectable?: (row: T) => boolean) {
   const pageSize = 25;
-  const [page, setPage] = useState(0);
-  const [pages, setPages] = useState<T[][]>([]);
-  const [totalCount, setTotalCount] = useState(Infinity);
+  const [state, setState] = useState({ page: 0, pages: [] as T[][], totalCount: Infinity });
+  const { page, pages, totalCount } = state;
   const membership = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
@@ -51,32 +50,33 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       (loaded === Number(total) &&
         Array.from(membership.current).some(([id, belongs]) => belongs && !seen.has(id)))
     ) {
-      if (pages[page]) {
-        setPages(pages.slice(0, page));
-        setTotalCount(Infinity);
+      if (page > 0 || pages.length) {
+        setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
       }
       return;
     }
-    setTotalCount(Number(total));
-    setPages((previous) => {
-      if (previous[page] === rows) return previous;
-      const next = previous.slice();
-      next[page] = rows;
-      return next;
+    setState((current) => {
+      if (current.page !== page) return current;
+      if (current.pages[page] === rows && current.totalCount === Number(total)) return current;
+      const next =
+        current.pages[page] === rows ? current.pages : [...current.pages.slice(0, page), rows];
+      return { page, pages: next, totalCount: Number(total) };
     });
   };
 
   const loadNext = () => {
-    if (pages[page] && (page + 1) * pageSize < totalCount) {
-      setPage((current) => (current === page ? page + 1 : current));
-    }
+    setState((current) =>
+      current.pages[current.page] &&
+      Number.isFinite(current.totalCount) &&
+      (current.page + 1) * pageSize < current.totalCount
+        ? { ...current, page: current.page + 1 }
+        : current
+    );
   };
 
   const clear = (knownMembership = new Map<string, boolean>()) => {
     membership.current = knownMembership;
-    setPage(0);
-    setPages([]);
-    setTotalCount(Infinity);
+    setState({ page: 0, pages: [], totalCount: Infinity });
   };
 
   return {
@@ -184,15 +184,16 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     if (results.some((result) => result.status === 'fulfilled')) {
       const next = new Map(moves);
+      const confirmed = new Map<string, boolean>();
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
+        confirmed.set(id, move.assigned);
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
-      const baseline = Array.from(next);
-      available.clear(new Map(baseline.map(([id, move]) => [id, !move.saved])));
-      assigned.clear(new Map(baseline.map(([id, move]) => [id, move.saved])));
+      available.clear(new Map(Array.from(confirmed, ([id, belongs]) => [id, !belongs])));
+      assigned.clear(confirmed);
     }
     setSaveStatus('error');
   };
