@@ -45,6 +45,7 @@ const useViewAssignment = ({
     filter: '{"assigned":false}'
   });
   const viewsQuery = useGetViewsOfWorkspaceQuery(viewsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isViewsVisible
   });
   const views = currentAssignmentData(viewsQuery, viewsArgs);
@@ -55,6 +56,7 @@ const useViewAssignment = ({
     pagesize: assigned.pageSize
   });
   const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(viewsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isViewsVisible
   });
   const viewsOfWorkspace = currentAssignmentData(viewsOfWorkspaceQuery, viewsOfWorkspaceArgs);

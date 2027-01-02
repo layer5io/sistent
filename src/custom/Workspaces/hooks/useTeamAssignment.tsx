@@ -40,6 +40,7 @@ const useTeamAssignment = ({
     filter: '{"assigned":false}'
   });
   const teamsQuery = useGetTeamsOfWorkspaceQuery(teamsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isTeamsVisible
   });
   const teams = currentAssignmentData(teamsQuery, teamsArgs);
@@ -50,6 +51,7 @@ const useTeamAssignment = ({
     pagesize: assigned.pageSize
   });
   const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(teamsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isTeamsVisible
   });
   const teamsOfWorkspace = currentAssignmentData(teamsOfWorkspaceQuery, teamsOfWorkspaceArgs);

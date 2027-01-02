@@ -41,6 +41,7 @@ const useDesignAssignment = ({
     filter: '{"assigned":false}'
   });
   const designsQuery = useGetDesignsOfWorkspaceQuery(designsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isDesignsVisible
   });
   const designs = currentAssignmentData(designsQuery, designsArgs);
@@ -51,6 +52,7 @@ const useDesignAssignment = ({
     pagesize: assigned.pageSize
   });
   const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(designsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isDesignsVisible
   });
   const designsOfWorkspace = currentAssignmentData(designsOfWorkspaceQuery, designsOfWorkspaceArgs);

@@ -42,6 +42,7 @@ const useEnvironmentAssignment = ({
     filter: '{"assigned":false}'
   });
   const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(environmentsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isEnvironmentsVisible
   });
   const environments = currentAssignmentData(environmentsQuery, environmentsArgs);
@@ -54,6 +55,7 @@ const useEnvironmentAssignment = ({
   const environmentsOfWorkspaceQuery = useGetEnvironmentsOfWorkspaceQuery(
     environmentsOfWorkspaceArgs,
     {
+      refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
       skip: skipQueries || !isEnvironmentsVisible
     }
   );

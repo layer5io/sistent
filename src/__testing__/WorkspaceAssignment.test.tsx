@@ -7,6 +7,7 @@ import useViewAssignment from '../custom/Workspaces/hooks/useViewsAssignment';
 import { SistentThemeProvider } from '../theme';
 
 const originalObserver = window.IntersectionObserver;
+const visibleSentinels = new WeakSet<Element>();
 const intersections = new Map<Element, () => void>();
 beforeAll(() => {
   window.IntersectionObserver = class {
@@ -15,6 +16,7 @@ beforeAll(() => {
       intersections.set(target, () =>
         this.callback([{ target, isIntersecting: true } as IntersectionObserverEntry])
       );
+      if (visibleSentinels.has(target)) intersections.get(target)!();
     }
     unobserve(target: Element) {
       intersections.delete(target);
@@ -239,6 +241,13 @@ it('keeps a committed addition and a failed removal distinct across refresh and 
 
   right[0] = { teams: [existing, available], totalCount: 27 };
   refresh();
+  left = { teams: [available, { id: 'stale', name: 'Stale prefix' }], totalCount: 26 };
+  refresh();
+  scrollToEnd('left');
+  expect(screen.queryByText('Stale prefix')).toBeNull();
+  expect(button('move all right').disabled).toBe(true);
+  left = { teams: [], totalCount: 0 };
+  refresh();
   left = { teams: [available, { id: 'external', name: 'Other available' }], totalCount: 2 };
   right[0] = { teams: [existing], totalCount: 26 };
   refresh();
@@ -398,6 +407,33 @@ it('uses the refreshed total and recovers when the earlier assigned page was sta
   expect(assigned().getByText(existing.name)).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();
   expect(button('move all left').disabled).toBe(false);
+});
+
+it('loads a new available page while the empty list sentinel stays visible', async () => {
+  const rows = [
+    available,
+    ...Array.from({ length: 24 }, (_, i) => ({ id: String(i), name: `Team ${i}` }))
+  ];
+  const pages = [
+    { teams: rows, totalCount: 25 },
+    { teams: [{ id: 'last', name: 'Last team' }], totalCount: 26 }
+  ];
+  const right = { teams: [existing], totalCount: 1 };
+  const { assign, refresh } = renderAssignment('team', rows, ({ filter, page }) => ({
+    data: filter ? pages[page] : right
+  }));
+  click('move all right');
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  visibleSentinels.add(document.getElementById('leftList')!);
+  scrollToEnd('left');
+  pages[0] = { teams: rows, totalCount: 26 };
+  refresh();
+  expect(screen.getByText('Last team')).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all right').disabled).toBe(false);
+  expect(assign).toHaveBeenCalledTimes(25);
 });
 
 it('moves all selectable views on either side of a complete page', async () => {

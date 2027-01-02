@@ -25,10 +25,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const pageSize = 25;
   const [state, setState] = useState({ page: 0, pages: [] as T[][], totalCount: Infinity });
   const { page, pages, totalCount } = state;
-  const confirmation = useRef<{ pending: Map<string, boolean>; assigned: boolean } | undefined>(
-    undefined
-  );
-  const rawItems = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
+  const pending = useRef(new Map<string, boolean>());
+  const rawItems = useMemo(() => pages.flat(), [pages]);
 
   const items = useMemo(
     () => (selectable ? rawItems.filter(selectable) : rawItems),
@@ -37,13 +35,11 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
 
   // Keep the totals while queries are paused during a save.
   const replace = (rows: T[], total: number | string) => {
-    const guard = confirmation.current;
     const previousRows = pages.slice(0, page).flat();
     const seen = itemIds(previousRows);
     const conflict = rows.some(({ id }) => {
       if (id === undefined) return false;
-      if (seen.has(id) || (guard?.pending.has(id) && guard.pending.get(id) !== guard.assigned))
-        return true;
+      if (seen.has(id) || pending.current.get(id) === false) return true;
       seen.add(id);
       return false;
     });
@@ -52,27 +48,25 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       conflict ||
       loaded > Number(total) ||
       (loaded === Number(total) &&
-        guard &&
-        Array.from(guard.pending).some(
-          ([id, assigned]) => assigned === guard.assigned && !seen.has(id)
-        ))
+        Array.from(pending.current).some(([id, belongs]) => belongs && !seen.has(id)))
     ) {
       if (page > 0 || pages.length) {
         setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
       }
       return;
     }
-    if (guard) {
-      for (const [id, assigned] of guard.pending) {
-        if (assigned === guard.assigned ? seen.has(id) : loaded === Number(total))
-          guard.pending.delete(id);
-      }
+    for (const [id, belongs] of pending.current) {
+      if (belongs ? seen.has(id) : loaded === Number(total)) pending.current.delete(id);
     }
     setState((current) => {
       if (current.page !== page) return current;
       if (current.pages[page] === rows && current.totalCount === Number(total)) return current;
+      const boundary = (page + 1) * pageSize;
+      const newlyPageable = current.totalCount <= boundary && Number(total) > boundary;
       const next =
-        current.pages[page] === rows ? current.pages : [...current.pages.slice(0, page), rows];
+        current.pages[page] === rows && !newlyPageable
+          ? current.pages
+          : [...current.pages.slice(0, page), rows];
       return { page, pages: next, totalCount: Number(total) };
     });
   };
@@ -87,8 +81,10 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     );
   };
 
-  const clear = (guard?: typeof confirmation.current) => {
-    confirmation.current = guard;
+  const clear = (writes?: Map<string, boolean>, assigned?: boolean) => {
+    if (writes) {
+      for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
+    } else pending.current.clear();
     setState({ page: 0, pages: [], totalCount: Infinity });
   };
 
@@ -96,6 +92,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     page,
     pageSize,
     items,
+    refetchOnMountOrArgChange: pending.current.size > 0,
     unloadedCount: totalCount - rawItems.length,
     replace,
     clear,
@@ -147,7 +144,6 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   const [assignModal, setAssignModal] = useState(false);
   const [moves, setMoves] = useState(() => new Map<string, Move<T>>());
   const [saveStatus, setSaveStatus] = useState<AssignmentSaveStatus>('idle');
-  const pending = useRef(new Map<string, boolean>());
   const saving = useRef(false);
 
   const data = useMemo(() => applyMoves(available.items, moves, false), [available.items, moves]);
@@ -178,7 +174,6 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setAssignModal(false);
     setMoves(new Map());
     setSaveStatus('idle');
-    pending.current.clear();
     available.clear();
     assigned.clear();
   };
@@ -199,15 +194,16 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     if (results.some((result) => result.status === 'fulfilled')) {
       const next = new Map(moves);
+      const writes = new Map<string, boolean>();
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
-        pending.current.set(id, move.assigned);
+        writes.set(id, move.assigned);
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
-      available.clear({ pending: pending.current, assigned: false });
-      assigned.clear({ pending: pending.current, assigned: true });
+      available.clear(writes, false);
+      assigned.clear(writes, true);
     }
     setSaveStatus('error');
   };
