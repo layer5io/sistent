@@ -183,11 +183,13 @@ it.each(['design', 'view', 'team', 'environment'] as const)(
     const page = (item: typeof available) => ({ [`${kind}s`]: [item], totalCount: 26 });
     const left = [page(available), page({ id: 'next', name: 'Next available' })];
     const right = [page(existing), page({ id: 'added', name: 'Next assigned' })];
-    const { assign, unassign } = renderAssignment(
+    let nextPageReady = false;
+    const { assign, unassign, refresh } = renderAssignment(
       kind,
       [available],
       ({ filter, page }, { skip }) => ({
-        currentData: skip ? undefined : (filter ? left : right)[page]
+        currentData:
+          skip || (page === 1 && !nextPageReady) ? undefined : (filter ? left : right)[page]
       })
     );
     assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
@@ -196,8 +198,12 @@ it.each(['design', 'view', 'team', 'environment'] as const)(
     await screen.findByRole('alert');
 
     scrollToEnd('right');
-    expect(assigned().getByText('Next assigned')).toBeTruthy();
     scrollToEnd('left');
+    scrollToEnd('right');
+    scrollToEnd('left');
+    nextPageReady = true;
+    refresh();
+    expect(assigned().getByText('Next assigned')).toBeTruthy();
     expect(screen.getAllByText(available.name)).toHaveLength(1);
     expect(assigned().getByText(available.name)).toBeTruthy();
     expect(screen.getByRole('alert')).toBeTruthy();
@@ -242,6 +248,64 @@ it('keeps a committed addition and a failed removal distinct across refresh and 
   click('Save');
   await expectClosed();
   expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign.mock.calls).toEqual([
+    [{ workspaceId, teamId: existing.id }],
+    [{ workspaceId, teamId: existing.id }]
+  ]);
+});
+
+it('rebuilds shifted team pages while retaining committed and failed moves', async () => {
+  const teams = [
+    available,
+    ...Array.from({ length: 50 }, (_, i) => ({
+      id: String(i + 2),
+      name: `Team ${i + 2}`
+    }))
+  ];
+  const pages = (rows: typeof teams) =>
+    [0, 25, 50].map((start) => ({ teams: rows.slice(start, start + 25), totalCount: rows.length }));
+  let left = pages(teams);
+  let right = pages([existing]);
+  let fetching = false;
+  const { assign, unassign, refresh } = renderAssignment('team', teams, ({ filter, page }) => ({
+    currentData: (filter ? left : right)[page],
+    isFetching: fetching
+  }));
+  scrollToEnd('left');
+  expect(screen.getByText('Team 50')).toBeTruthy();
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  const removal = Promise.withResolvers<void>();
+  unassign.mockReturnValueOnce({ unwrap: () => removal.promise });
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  click('Save');
+  fetching = true;
+  await act(async () => removal.reject({ status: 503 }));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(within(screen.getAllByRole('list')[0]).getByText(existing.name)).toBeTruthy();
+  expect(button('move all right').disabled).toBe(true);
+  expect(button('move all left').disabled).toBe(true);
+  scrollToEnd('left');
+
+  left = pages(teams.slice(1));
+  right = pages([existing, available]);
+  fetching = false;
+  refresh();
+  expect(screen.getByText('Team 26')).toBeTruthy();
+  expect(button('move all right').disabled).toBe(true);
+  scrollToEnd('left');
+  expect(screen.getByText('Team 51')).toBeTruthy();
+  expect(button('move all right').disabled).toBe(false);
+  fireEvent.click(screen.getByText('Team 26'));
+  click('move selected right');
+  click('Save');
+  await expectClosed();
+  expect(assign.mock.calls).toEqual([
+    [{ workspaceId, teamId: available.id }],
+    [{ workspaceId, teamId: '26' }]
+  ]);
   expect(unassign.mock.calls).toEqual([
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]

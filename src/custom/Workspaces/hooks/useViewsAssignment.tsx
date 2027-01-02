@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { components } from '@meshery/schemas/constructs/v1beta1/view/View';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
 import useAssignmentEditor, {
@@ -25,10 +25,7 @@ const useViewAssignment = ({
   useUnassignViewFromWorkspaceMutation,
   isViewsVisible
 }: useViewAssignmentProps): AssignmentHookResult<MesheryViewWithLocation> => {
-  const [viewsPage, setviewsPage] = useState<number>(0);
   const available = useAssignmentPages<MesheryViewWithLocation>();
-  const viewsPageSize = 25;
-  const [viewsOfWorkspacePage, setviewsOfWorkspacePage] = useState<number>(0);
   const assigned = useAssignmentPages<MesheryViewWithLocation>();
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
@@ -36,20 +33,14 @@ const useViewAssignment = ({
     available,
     assigned,
     assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
-    unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap(),
-    reset: () => {
-      available.clear();
-      assigned.clear();
-      setviewsPage(0);
-      setviewsOfWorkspacePage(0);
-    }
+    unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
   });
 
   const viewsQuery = useGetViewsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: viewsPage,
-      pagesize: viewsPageSize,
+      page: available.page,
+      pagesize: available.pageSize,
       filter: '{"assigned":false}'
     }),
     {
@@ -61,8 +52,8 @@ const useViewAssignment = ({
   const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: viewsOfWorkspacePage,
-      pagesize: viewsPageSize
+      page: assigned.page,
+      pagesize: assigned.pageSize
     }),
     {
       skip: skipQueries || !isViewsVisible
@@ -74,7 +65,6 @@ const useViewAssignment = ({
     if (skipQueries || !views?.views) return;
     const items: MesheryViewWithLocation[] = views.views;
     available.replace(
-      viewsPage,
       items.filter((view) => typeof view.id === 'string'),
       views.totalCount
     );
@@ -84,32 +74,12 @@ const useViewAssignment = ({
     if (skipQueries || !viewsOfWorkspace?.views) return;
     const items: MesheryViewWithLocation[] = viewsOfWorkspace.views;
     assigned.replace(
-      viewsOfWorkspacePage,
       items.filter((view) => typeof view.id === 'string'),
       viewsOfWorkspace.totalCount
     );
   }, [viewsOfWorkspace, skipQueries]);
 
-  const handleAssignablePageview = (): void => {
-    const pagesCount = Math.ceil(available.totalCount / viewsPageSize);
-    if (viewsPage < pagesCount - 1) {
-      setviewsPage((prevviewsPage) => prevviewsPage + 1);
-    }
-  };
-
-  const handleAssignedPageview = (): void => {
-    const pagesCount = Math.ceil(assigned.totalCount / viewsPageSize);
-    if (viewsOfWorkspacePage < pagesCount - 1) {
-      setviewsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  return {
-    ...editor,
-    isActivityOccurred,
-    handleAssignablePage: handleAssignablePageview,
-    handleAssignedPage: handleAssignedPageview
-  };
+  return { ...editor, isActivityOccurred };
 };
 
 export default useViewAssignment;

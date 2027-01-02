@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
-export function currentAssignmentData<R extends { data?: unknown; currentData?: unknown }>(
-  query: R
-): R['data'] | R['currentData'] {
+export function currentAssignmentData<
+  R extends { data?: unknown; currentData?: unknown; isFetching?: boolean }
+>(query: R): R['data'] | R['currentData'] | undefined {
+  if (query.isFetching) return undefined;
   return 'currentData' in query ? query.currentData : query.data;
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
 export function useAssignmentPages<T>() {
+  const pageSize = 25;
+  const [page, setPage] = useState(0);
   const [pages, setPages] = useState<T[][]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalCount, setTotalCount] = useState(Infinity);
   const items = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
   // Keep the totals while queries are paused during a save.
-  const replace = (page: number, rows: T[], total: number | string) => {
+  const replace = (rows: T[], total: number | string) => {
     setTotalCount(Number(total));
     setPages((previous) => {
       if (previous[page] === rows) return previous;
@@ -24,20 +27,26 @@ export function useAssignmentPages<T>() {
     });
   };
 
-  const clear = () => {
-    setPages([]);
-    setTotalCount(0);
+  const loadNext = () => {
+    if (pages[page] && (page + 1) * pageSize < totalCount) {
+      setPage((current) => (current === page ? page + 1 : current));
+    }
   };
 
-  return { items, totalCount, replace, clear };
+  const clear = () => {
+    setPage(0);
+    setPages([]);
+    setTotalCount(Infinity);
+  };
+
+  return { page, pageSize, items, totalCount, replace, clear, loadNext };
 }
 
 interface AssignmentEditorOptions<T> {
-  available: { items: T[]; totalCount: number };
-  assigned: { items: T[]; totalCount: number };
+  available: ReturnType<typeof useAssignmentPages<T>>;
+  assigned: ReturnType<typeof useAssignmentPages<T>>;
   assign: (id: string) => Promise<unknown>;
   unassign: (id: string) => Promise<unknown>;
-  reset: () => void;
 }
 
 const itemIds = (items: { id?: string }[]) => {
@@ -72,8 +81,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   available,
   assigned,
   assign,
-  unassign,
-  reset
+  unassign
 }: AssignmentEditorOptions<T>) {
   const [assignModal, setAssignModal] = useState(false);
   const [moves, setMoves] = useState(() => new Map<string, Move<T>>());
@@ -102,13 +110,18 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setAssignModal(true);
   };
 
+  const resetPages = () => {
+    available.clear();
+    assigned.clear();
+  };
+
   const handleAssignModalClose = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (saving.current) return;
     setAssignModal(false);
     setMoves(new Map());
     setSaveStatus('idle');
-    reset();
+    resetPages();
   };
 
   const handleAssign = async () => {
@@ -133,6 +146,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
+      resetPages();
     }
     setSaveStatus('error');
   };
@@ -188,6 +202,8 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       handleAssignModalClose,
       handleAssign,
       handleAssignData,
+      handleAssignablePage: available.loadNext,
+      handleAssignedPage: assigned.loadNext,
       assignedItems,
       disableTransferButton: saveStatus === 'saving' || !changes.length,
       saveStatus

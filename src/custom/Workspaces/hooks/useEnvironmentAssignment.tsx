@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Environment } from '../types';
 import useAssignmentEditor, {
@@ -22,10 +22,7 @@ const useEnvironmentAssignment = ({
   useUnassignEnvironmentFromWorkspaceMutation,
   isEnvironmentsVisible
 }: UseEnvironmentAssignmentProps): AssignmentHookResult<Environment> => {
-  const [environmentsPage, setEnvironmentsPage] = useState<number>(0);
   const available = useAssignmentPages<Environment>();
-  const environmentsPageSize = 25;
-  const [environmentsOfWorkspacePage, setEnvironmentsOfWorkspacePage] = useState<number>(0);
   const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
@@ -35,20 +32,14 @@ const useEnvironmentAssignment = ({
     assign: (environmentId) =>
       assignEnvironmentToWorkspace({ workspaceId, environmentId }).unwrap(),
     unassign: (environmentId) =>
-      unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap(),
-    reset: () => {
-      available.clear();
-      assigned.clear();
-      setEnvironmentsPage(0);
-      setEnvironmentsOfWorkspacePage(0);
-    }
+      unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap()
   });
 
   const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: environmentsPage,
-      pagesize: environmentsPageSize,
+      page: available.page,
+      pagesize: available.pageSize,
       filter: '{"assigned":false}'
     }),
     {
@@ -60,8 +51,8 @@ const useEnvironmentAssignment = ({
   const environmentsOfWorkspaceQuery = useGetEnvironmentsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: environmentsOfWorkspacePage,
-      pagesize: environmentsPageSize
+      page: assigned.page,
+      pagesize: assigned.pageSize
     }),
     {
       skip: skipQueries || !isEnvironmentsVisible
@@ -71,37 +62,15 @@ const useEnvironmentAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
-    available.replace(environmentsPage, environments.environments, environments.totalCount);
+    available.replace(environments.environments, environments.totalCount);
   }, [environments, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !environmentsOfWorkspace?.environments) return;
-    assigned.replace(
-      environmentsOfWorkspacePage,
-      environmentsOfWorkspace.environments,
-      environmentsOfWorkspace.totalCount
-    );
+    assigned.replace(environmentsOfWorkspace.environments, environmentsOfWorkspace.totalCount);
   }, [environmentsOfWorkspace, skipQueries]);
 
-  const handleAssignablePageEnvironment = () => {
-    const pagesCount = Math.ceil(available.totalCount / environmentsPageSize);
-    if (environmentsPage < pagesCount - 1) {
-      setEnvironmentsPage((prevEnvironmentsPage) => prevEnvironmentsPage + 1);
-    }
-  };
-
-  const handleAssignedPageEnvironment = () => {
-    const pagesCount = Math.ceil(assigned.totalCount / environmentsPageSize);
-    if (environmentsOfWorkspacePage < pagesCount - 1) {
-      setEnvironmentsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  return {
-    ...editor,
-    handleAssignablePage: handleAssignablePageEnvironment,
-    handleAssignedPage: handleAssignedPageEnvironment
-  };
+  return editor;
 };
 
 export default useEnvironmentAssignment;

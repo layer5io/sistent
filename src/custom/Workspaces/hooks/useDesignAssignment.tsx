@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
@@ -23,10 +23,7 @@ const useDesignAssignment = ({
   useUnassignDesignFromWorkspaceMutation,
   isDesignsVisible
 }: useDesignAssignmentProps): AssignmentHookResult<Pattern> => {
-  const [designsPage, setDesignsPage] = useState<number>(0);
   const available = useAssignmentPages<Pattern>();
-  const designsPageSize = 25;
-  const [designsOfWorkspacePage, setDesignsOfWorkspacePage] = useState<number>(0);
   const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
@@ -34,20 +31,14 @@ const useDesignAssignment = ({
     available,
     assigned,
     assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
-    unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap(),
-    reset: () => {
-      available.clear();
-      assigned.clear();
-      setDesignsPage(0);
-      setDesignsOfWorkspacePage(0);
-    }
+    unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
   });
 
   const designsQuery = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: designsPage,
-      pagesize: designsPageSize,
+      page: available.page,
+      pagesize: available.pageSize,
       filter: '{"assigned":false}'
     }),
     {
@@ -59,8 +50,8 @@ const useDesignAssignment = ({
   const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: designsOfWorkspacePage,
-      pagesize: designsPageSize
+      page: assigned.page,
+      pagesize: assigned.pageSize
     }),
     {
       skip: skipQueries || !isDesignsVisible
@@ -70,38 +61,15 @@ const useDesignAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;
-    available.replace(designsPage, designs.designs, designs.totalCount);
+    available.replace(designs.designs, designs.totalCount);
   }, [designs, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !designsOfWorkspace?.designs) return;
-    assigned.replace(
-      designsOfWorkspacePage,
-      designsOfWorkspace.designs,
-      designsOfWorkspace.totalCount
-    );
+    assigned.replace(designsOfWorkspace.designs, designsOfWorkspace.totalCount);
   }, [designsOfWorkspace, skipQueries]);
 
-  const handleAssignablePageDesign = (): void => {
-    const pagesCount = Math.ceil(available.totalCount / designsPageSize);
-    if (designsPage < pagesCount - 1) {
-      setDesignsPage((prevDesignsPage) => prevDesignsPage + 1);
-    }
-  };
-
-  const handleAssignedPageDesign = (): void => {
-    const pagesCount = Math.ceil(assigned.totalCount / designsPageSize);
-    if (designsOfWorkspacePage < pagesCount - 1) {
-      setDesignsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  return {
-    ...editor,
-    isActivityOccurred,
-    handleAssignablePage: handleAssignablePageDesign,
-    handleAssignedPage: handleAssignedPageDesign
-  };
+  return { ...editor, isActivityOccurred };
 };
 
 export default useDesignAssignment;

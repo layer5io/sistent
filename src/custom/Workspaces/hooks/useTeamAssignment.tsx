@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Team } from '../types';
 import useAssignmentEditor, {
@@ -22,10 +22,7 @@ const useTeamAssignment = ({
   useUnassignTeamFromWorkspaceMutation,
   isTeamsVisible
 }: UseTeamAssignmentProps): AssignmentHookResult<Team> => {
-  const [teamsPage, setTeamsPage] = useState<number>(0);
   const available = useAssignmentPages<Team>();
-  const teamsPageSize = 25;
-  const [teamsOfWorkspacePage, setTeamsOfWorkspacePage] = useState<number>(0);
   const assigned = useAssignmentPages<Team>();
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
@@ -33,20 +30,14 @@ const useTeamAssignment = ({
     available,
     assigned,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
-    unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap(),
-    reset: () => {
-      available.clear();
-      assigned.clear();
-      setTeamsPage(0);
-      setTeamsOfWorkspacePage(0);
-    }
+    unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap()
   });
 
   const teamsQuery = useGetTeamsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: teamsPage,
-      pagesize: teamsPageSize,
+      page: available.page,
+      pagesize: available.pageSize,
       filter: '{"assigned":false}'
     }),
     {
@@ -58,8 +49,8 @@ const useTeamAssignment = ({
   const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(
     withDefaultPageArgs({
       workspaceId,
-      page: teamsOfWorkspacePage,
-      pagesize: teamsPageSize
+      page: assigned.page,
+      pagesize: assigned.pageSize
     }),
     {
       skip: skipQueries || !isTeamsVisible
@@ -69,34 +60,15 @@ const useTeamAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;
-    available.replace(teamsPage, teams.teams, teams.totalCount);
+    available.replace(teams.teams, teams.totalCount);
   }, [teams, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !teamsOfWorkspace?.teams) return;
-    assigned.replace(teamsOfWorkspacePage, teamsOfWorkspace.teams, teamsOfWorkspace.totalCount);
+    assigned.replace(teamsOfWorkspace.teams, teamsOfWorkspace.totalCount);
   }, [teamsOfWorkspace, skipQueries]);
 
-  const handleAssignablePageTeam = () => {
-    const pagesCount = Math.ceil(available.totalCount / teamsPageSize);
-    if (teamsPage < pagesCount - 1) {
-      setTeamsPage((prevTeamsPage) => prevTeamsPage + 1);
-    }
-  };
-
-  const handleAssignedPageTeam = () => {
-    const pagesCount = Math.ceil(assigned.totalCount / teamsPageSize);
-
-    if (teamsOfWorkspacePage < pagesCount - 1) {
-      setTeamsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  return {
-    ...editor,
-    handleAssignablePage: handleAssignablePageTeam,
-    handleAssignedPage: handleAssignedPageTeam
-  };
+  return editor;
 };
 
 export default useTeamAssignment;
