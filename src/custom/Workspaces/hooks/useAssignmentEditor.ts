@@ -202,7 +202,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const { page, pages, totalCount } = state;
   const restartedAt = useRef<number | undefined>(undefined);
   const freshPrefixLength = useRef(0);
-  const rebuilt = useRef<'unused' | 'prefix' | 'spent'>('unused');
+  const rebuilt = useRef<'unused' | 'prefix' | 'spent' | 'requested'>('unused');
   const pending = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => pages.flat(), [pages]);
 
@@ -221,8 +221,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     refetch?: (prefix: boolean) => unknown
   ) => {
     if (rebuilt.current === 'prefix' && page === 0) {
-      rebuilt.current = 'spent';
       replacing = !!refetch?.(true);
+      rebuilt.current = replacing ? 'requested' : 'spent';
     }
     if (
       state.paused === replacing &&
@@ -287,8 +287,9 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         return;
       }
       replacing = !!refetch?.(false);
+      if (replacing) rebuilt.current = 'requested';
     }
-    if (stale && page === 0 && loaded !== count) {
+    if (stale && page === 0 && loaded !== count && (rebuilt.current !== 'requested' || replacing)) {
       freshPrefixLength.current = 0;
       if (pages[page]) setState({ ...state, pages: pages.slice(0, page), totalCount: Infinity });
       return;
