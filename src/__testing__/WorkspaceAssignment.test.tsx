@@ -767,6 +767,18 @@ it('resolves an undo from fresh presence on an overlapping tail before rebuildin
   ]);
 });
 
+it('updates bulk eligibility when only a duplicate changes', () => {
+  const left = { teams: [available], totalCount: 1 };
+  let right = { teams: [existing], totalCount: 1 };
+  const { refresh } = renderAssignment('team', [available], (args) => ({
+    data: args.filter ? left : right
+  }));
+  expect(button('move all left').disabled).toBe(false);
+  right = { teams: [existing, existing], totalCount: 1 };
+  refresh();
+  expect(button('move all left').disabled).toBe(true);
+});
+
 it('keeps page zero selected until its replacement arrives, then loads the tail', async () => {
   const left = { teams: [available], totalCount: 1 };
   const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
@@ -776,15 +788,17 @@ it('keeps page zero selected until its replacement arrives, then loads the tail'
   const replacement = Promise.withResolvers<void>();
   let prefix = duplicate;
   const refetch = jest.fn(() => replacement.promise);
-  renderAssignment('team', [available], (args) =>
+  const { refresh } = renderAssignment('team', [available], (args) =>
     args.filter ? { data: left } : { data: args.page ? tail : prefix, refetch }
   );
   scrollToEnd('right');
   expect(screen.queryByText('Team 25')).toBeNull();
-  await act(async () => {
-    prefix = corrected;
-    replacement.resolve();
-  });
+  prefix = corrected;
+  refresh();
+  expect(assigned().getByText('Team 24')).toBeTruthy();
+  scrollToEnd('right');
+  expect(screen.queryByText('Team 25')).toBeNull();
+  await act(async () => replacement.resolve());
   expect(assigned().getByText('Team 24')).toBeTruthy();
   scrollToEnd('right');
   expect(assigned().getByText('Team 25')).toBeTruthy();

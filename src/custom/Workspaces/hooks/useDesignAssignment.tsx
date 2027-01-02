@@ -57,6 +57,7 @@ const useDesignAssignment = ({
     data: designs,
     fresh: designsFresh,
     retry: retryAvailable,
+    replacing: replacingAvailable,
     refetch: refetchAvailable
   } = useAssignmentResult(designsQuery, designsArgs, availablePage, skip, available.restartedAt);
 
@@ -73,6 +74,7 @@ const useDesignAssignment = ({
     data: designsOfWorkspace,
     fresh: designsOfWorkspaceFresh,
     retry: retryAssigned,
+    replacing: replacingAssigned,
     refetch: refetchAssigned
   } = useAssignmentResult(
     designsOfWorkspaceQuery,
@@ -90,9 +92,10 @@ const useDesignAssignment = ({
       designs.totalCount,
       designsFresh,
       reconcileAvailable,
+      replacingAvailable,
       refetchAvailable
     );
-  }, [designs, designsFresh, skip]);
+  }, [designs, designsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
     if (skip) return;
@@ -102,9 +105,10 @@ const useDesignAssignment = ({
       designsOfWorkspace.totalCount,
       designsOfWorkspaceFresh,
       reconcileAssigned,
+      replacingAssigned,
       refetchAssigned
     );
-  }, [designsOfWorkspace, designsOfWorkspaceFresh, skip]);
+  }, [designsOfWorkspace, designsOfWorkspaceFresh, replacingAssigned, skip]);
 
   return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };

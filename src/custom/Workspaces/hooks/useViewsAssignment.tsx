@@ -61,6 +61,7 @@ const useViewAssignment = ({
     data: views,
     fresh: viewsFresh,
     retry: retryAvailable,
+    replacing: replacingAvailable,
     refetch: refetchAvailable
   } = useAssignmentResult(viewsQuery, viewsArgs, availablePage, skip, available.restartedAt);
 
@@ -77,6 +78,7 @@ const useViewAssignment = ({
     data: viewsOfWorkspace,
     fresh: viewsOfWorkspaceFresh,
     retry: retryAssigned,
+    replacing: replacingAssigned,
     refetch: refetchAssigned
   } = useAssignmentResult(
     viewsOfWorkspaceQuery,
@@ -94,9 +96,10 @@ const useViewAssignment = ({
       views.totalCount,
       viewsFresh,
       reconcileAvailable,
+      replacingAvailable,
       refetchAvailable
     );
-  }, [views, viewsFresh, skip]);
+  }, [views, viewsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
     if (skip) return;
@@ -106,9 +109,10 @@ const useViewAssignment = ({
       viewsOfWorkspace.totalCount,
       viewsOfWorkspaceFresh,
       reconcileAssigned,
+      replacingAssigned,
       refetchAssigned
     );
-  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skip]);
+  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, replacingAssigned, skip]);
 
   return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };

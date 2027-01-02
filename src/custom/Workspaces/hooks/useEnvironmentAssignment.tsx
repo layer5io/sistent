@@ -57,6 +57,7 @@ const useEnvironmentAssignment = ({
     data: environments,
     fresh: environmentsFresh,
     retry: retryAvailable,
+    replacing: replacingAvailable,
     refetch: refetchAvailable
   } = useAssignmentResult(
     environmentsQuery,
@@ -82,6 +83,7 @@ const useEnvironmentAssignment = ({
     data: environmentsOfWorkspace,
     fresh: environmentsOfWorkspaceFresh,
     retry: retryAssigned,
+    replacing: replacingAssigned,
     refetch: refetchAssigned
   } = useAssignmentResult(
     environmentsOfWorkspaceQuery,
@@ -99,9 +101,10 @@ const useEnvironmentAssignment = ({
       environments.totalCount,
       environmentsFresh,
       reconcileAvailable,
+      replacingAvailable,
       refetchAvailable
     );
-  }, [environments, environmentsFresh, skip]);
+  }, [environments, environmentsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
     if (skip) return;
@@ -111,9 +114,10 @@ const useEnvironmentAssignment = ({
       environmentsOfWorkspace.totalCount,
       environmentsOfWorkspaceFresh,
       reconcileAssigned,
+      replacingAssigned,
       refetchAssigned
     );
-  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
+  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, replacingAssigned, skip]);
 
   return getEditor(retryAvailable, retryAssigned);
 };

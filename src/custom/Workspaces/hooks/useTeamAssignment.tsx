@@ -55,6 +55,7 @@ const useTeamAssignment = ({
     data: teams,
     fresh: teamsFresh,
     retry: retryAvailable,
+    replacing: replacingAvailable,
     refetch: refetchAvailable
   } = useAssignmentResult(teamsQuery, teamsArgs, availablePage, skip, available.restartedAt);
 
@@ -71,6 +72,7 @@ const useTeamAssignment = ({
     data: teamsOfWorkspace,
     fresh: teamsOfWorkspaceFresh,
     retry: retryAssigned,
+    replacing: replacingAssigned,
     refetch: refetchAssigned
   } = useAssignmentResult(
     teamsOfWorkspaceQuery,
@@ -88,9 +90,10 @@ const useTeamAssignment = ({
       teams.totalCount,
       teamsFresh,
       reconcileAvailable,
+      replacingAvailable,
       refetchAvailable
     );
-  }, [teams, teamsFresh, skip]);
+  }, [teams, teamsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
     if (skip) return;
@@ -100,9 +103,10 @@ const useTeamAssignment = ({
       teamsOfWorkspace.totalCount,
       teamsOfWorkspaceFresh,
       reconcileAssigned,
+      replacingAssigned,
       refetchAssigned
     );
-  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skip]);
+  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, replacingAssigned, skip]);
 
   return getEditor(retryAvailable, retryAssigned);
 };

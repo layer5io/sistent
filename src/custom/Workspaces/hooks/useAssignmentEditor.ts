@@ -121,10 +121,9 @@ export function useAssignmentResult<
       read.then(settled, settled);
       return read;
     });
-  const active =
-    !skip && matches && !query.isFetching && query.status !== 'pending' && !replacement;
+  const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
-  const retry = active && failed ? query.refetch : undefined;
+  const retry = active && failed && !replacement ? query.refetch : undefined;
   const shortList = items.length < pageSize;
   const page = args.page;
   const retriedPages = useRef(new Map<number, number | undefined>());
@@ -144,18 +143,28 @@ export function useAssignmentResult<
       retry();
     }
   }, [skip, shortList, page, restartedAt, currentRequest, tracked, retry]);
-  return { data: data as R['data'] | R['currentData'] | undefined, fresh, retry, refetch };
+  return {
+    data: data as R['data'] | R['currentData'] | undefined,
+    fresh,
+    retry,
+    refetch,
+    replacing: !!replacement
+  };
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
 export function useAssignmentPages<T extends { id?: string }>(selectable?: (row: T) => boolean) {
   const pageSize = 25;
-  const [state, setState] = useState({ page: 0, pages: [] as T[][], totalCount: Infinity });
+  const [state, setState] = useState({
+    page: 0,
+    pages: [] as T[][],
+    totalCount: Infinity,
+    incomplete: false
+  });
   const { page, pages, totalCount } = state;
   const restartedAt = useRef<number | undefined>(undefined);
   const freshPrefixLength = useRef(0);
   const rebuilt = useRef<'unused' | 'prefix' | 'spent'>('unused');
-  const incomplete = useRef(false);
   const pending = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => pages.flat(), [pages]);
 
@@ -170,14 +179,14 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     total: number | string,
     fresh: boolean,
     reconcile: (ids: Set<string>, complete: boolean) => void,
+    replacing: boolean,
     refetch?: () => unknown
   ) => {
-    let replacing = false;
     if (rebuilt.current === 'prefix' && page === 0) {
       rebuilt.current = 'spent';
       if (!fresh) replacing = !!refetch?.();
     }
-    if (!fresh && pages[page] === rows && totalCount === Number(total)) return;
+    if (!replacing && !fresh && pages[page] === rows && totalCount === Number(total)) return;
     const count = Number(total);
     const seen = new Set<string>();
     let loaded = 0;
@@ -216,25 +225,19 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       if (page > 0) {
         if (fresh) reconcile(itemIds(rows), false);
         freshPrefixLength.current = 0;
-        incomplete.current = false;
-        restartedAt.current = Date.now();
-        setState({ page: 0, pages: pages.slice(0, 1), totalCount: Infinity });
+        restartedAt.current ??= Date.now();
+        setState({ page: 0, pages: pages.slice(0, 1), totalCount: Infinity, incomplete: false });
         return;
       }
       replacing = !!refetch?.();
     }
-    if (replacing) {
-      if (fresh) reconcile(itemIds(rows), false);
-      waitForPrefix();
-      return;
-    }
     if (stale) {
       freshPrefixLength.current = 0;
-      if (pages[page]) setState({ page, pages: pages.slice(0, page), totalCount: Infinity });
+      if (pages[page]) setState({ ...state, pages: pages.slice(0, page), totalCount: Infinity });
       return;
     }
-    incomplete.current = conflict || (page > 0 && incomplete.current);
-    const complete = !incomplete.current && loaded === count;
+    const incomplete = conflict || (page > 0 && state.incomplete);
+    const complete = !incomplete && loaded === count;
     freshPrefixLength.current =
       fresh && freshPrefixLength.current >= page
         ? page + 1
@@ -247,11 +250,13 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     for (const [id, belongs] of pending.current) {
       if (belongs ? seen.has(id) : complete) pending.current.delete(id);
     }
+    const nextCount = replacing ? Infinity : count;
     setState((current) => {
       if (current.page !== page) return current;
       const previous = current.pages[page];
       if (
-        current.totalCount === count &&
+        current.totalCount === nextCount &&
+        current.incomplete === incomplete &&
         (previous === accepted ||
           (unique &&
             previous?.length === accepted.length &&
@@ -261,12 +266,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       const boundary = (page + 1) * pageSize;
       // A visible sentinel needs to be observed again even if RTK reused the same rows.
       const wasPageable = Number.isFinite(current.totalCount) && current.totalCount > boundary;
-      const newlyPageable = !wasPageable && count > boundary;
+      const newlyPageable = !wasPageable && Number.isFinite(nextCount) && nextCount > boundary;
       const next =
         current.pages.length === page + 1 && current.pages[page] === accepted && !newlyPageable
           ? current.pages
           : [...current.pages.slice(0, page), accepted];
-      return { page, pages: next, totalCount: count };
+      return { page, pages: next, totalCount: nextCount, incomplete };
     });
   };
 
@@ -292,7 +297,6 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const clear = (writes?: Map<string, boolean>, assigned?: boolean) => {
     freshPrefixLength.current = 0;
     rebuilt.current = 'unused';
-    incomplete.current = false;
     restartedAt.current = writes ? Date.now() : undefined;
     if (writes) {
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
@@ -300,7 +304,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     setState((current) => ({
       page: 0,
       pages: writes?.size === 0 ? current.pages : [],
-      totalCount: Infinity
+      totalCount: Infinity,
+      incomplete: false
     }));
   };
 
@@ -310,7 +315,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     items,
     restartedAt: restartedAt.current,
     refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
-    unloadedCount: incomplete.current ? Infinity : totalCount - rawItems.length,
+    unloadedCount: state.incomplete ? Infinity : totalCount - rawItems.length,
     waitForPrefix,
     replace,
     clear,
