@@ -34,30 +34,26 @@ const useDesignAssignment = ({
     unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
   });
 
-  const designsQuery = useGetDesignsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: available.page,
-      pagesize: available.pageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipQueries || !isDesignsVisible
-    }
-  );
-  const designs = currentAssignmentData(designsQuery);
+  const designsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const designsQuery = useGetDesignsOfWorkspaceQuery(designsArgs, {
+    skip: skipQueries || !isDesignsVisible
+  });
+  const designs = currentAssignmentData(designsQuery, designsArgs);
 
-  const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: assigned.page,
-      pagesize: assigned.pageSize
-    }),
-    {
-      skip: skipQueries || !isDesignsVisible
-    }
-  );
-  const designsOfWorkspace = currentAssignmentData(designsOfWorkspaceQuery);
+  const designsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(designsOfWorkspaceArgs, {
+    skip: skipQueries || !isDesignsVisible
+  });
+  const designsOfWorkspace = currentAssignmentData(designsOfWorkspaceQuery, designsOfWorkspaceArgs);
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;

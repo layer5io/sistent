@@ -10,6 +10,8 @@ import useAssignmentEditor, {
 
 type MesheryViewWithLocation = components['schemas']['MesheryViewWithLocation'];
 
+const selectableView = (view: MesheryViewWithLocation) => typeof view.id === 'string';
+
 interface useViewAssignmentProps {
   workspaceId: string;
   useGetViewsOfWorkspaceQuery: any;
@@ -25,8 +27,8 @@ const useViewAssignment = ({
   useUnassignViewFromWorkspaceMutation,
   isViewsVisible
 }: useViewAssignmentProps): AssignmentHookResult<MesheryViewWithLocation> => {
-  const available = useAssignmentPages<MesheryViewWithLocation>();
-  const assigned = useAssignmentPages<MesheryViewWithLocation>();
+  const available = useAssignmentPages(selectableView);
+  const assigned = useAssignmentPages(selectableView);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
   const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
@@ -36,47 +38,35 @@ const useViewAssignment = ({
     unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
   });
 
-  const viewsQuery = useGetViewsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: available.page,
-      pagesize: available.pageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipQueries || !isViewsVisible
-    }
-  );
-  const views = currentAssignmentData(viewsQuery);
+  const viewsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const viewsQuery = useGetViewsOfWorkspaceQuery(viewsArgs, {
+    skip: skipQueries || !isViewsVisible
+  });
+  const views = currentAssignmentData(viewsQuery, viewsArgs);
 
-  const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: assigned.page,
-      pagesize: assigned.pageSize
-    }),
-    {
-      skip: skipQueries || !isViewsVisible
-    }
-  );
-  const viewsOfWorkspace = currentAssignmentData(viewsOfWorkspaceQuery);
+  const viewsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(viewsOfWorkspaceArgs, {
+    skip: skipQueries || !isViewsVisible
+  });
+  const viewsOfWorkspace = currentAssignmentData(viewsOfWorkspaceQuery, viewsOfWorkspaceArgs);
 
   useEffect(() => {
     if (skipQueries || !views?.views) return;
-    const items: MesheryViewWithLocation[] = views.views;
-    available.replace(
-      items.filter((view) => typeof view.id === 'string'),
-      views.totalCount
-    );
+    available.replace(views.views, views.totalCount);
   }, [views, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !viewsOfWorkspace?.views) return;
-    const items: MesheryViewWithLocation[] = viewsOfWorkspace.views;
-    assigned.replace(
-      items.filter((view) => typeof view.id === 'string'),
-      viewsOfWorkspace.totalCount
-    );
+    assigned.replace(viewsOfWorkspace.views, viewsOfWorkspace.totalCount);
   }, [viewsOfWorkspace, skipQueries]);
 
   return { ...editor, isActivityOccurred };

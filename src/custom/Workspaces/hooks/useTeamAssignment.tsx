@@ -33,30 +33,26 @@ const useTeamAssignment = ({
     unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap()
   });
 
-  const teamsQuery = useGetTeamsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: available.page,
-      pagesize: available.pageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipQueries || !isTeamsVisible
-    }
-  );
-  const teams = currentAssignmentData(teamsQuery);
+  const teamsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const teamsQuery = useGetTeamsOfWorkspaceQuery(teamsArgs, {
+    skip: skipQueries || !isTeamsVisible
+  });
+  const teams = currentAssignmentData(teamsQuery, teamsArgs);
 
-  const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: assigned.page,
-      pagesize: assigned.pageSize
-    }),
-    {
-      skip: skipQueries || !isTeamsVisible
-    }
-  );
-  const teamsOfWorkspace = currentAssignmentData(teamsOfWorkspaceQuery);
+  const teamsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(teamsOfWorkspaceArgs, {
+    skip: skipQueries || !isTeamsVisible
+  });
+  const teamsOfWorkspace = currentAssignmentData(teamsOfWorkspaceQuery, teamsOfWorkspaceArgs);
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;

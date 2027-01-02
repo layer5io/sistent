@@ -35,30 +35,32 @@ const useEnvironmentAssignment = ({
       unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap()
   });
 
-  const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: available.page,
-      pagesize: available.pageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipQueries || !isEnvironmentsVisible
-    }
-  );
-  const environments = currentAssignmentData(environmentsQuery);
+  const environmentsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(environmentsArgs, {
+    skip: skipQueries || !isEnvironmentsVisible
+  });
+  const environments = currentAssignmentData(environmentsQuery, environmentsArgs);
 
+  const environmentsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
   const environmentsOfWorkspaceQuery = useGetEnvironmentsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: assigned.page,
-      pagesize: assigned.pageSize
-    }),
+    environmentsOfWorkspaceArgs,
     {
       skip: skipQueries || !isEnvironmentsVisible
     }
   );
-  const environmentsOfWorkspace = currentAssignmentData(environmentsOfWorkspaceQuery);
+  const environmentsOfWorkspace = currentAssignmentData(
+    environmentsOfWorkspaceQuery,
+    environmentsOfWorkspaceArgs
+  );
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;

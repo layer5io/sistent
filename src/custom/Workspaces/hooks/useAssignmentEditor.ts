@@ -2,22 +2,47 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
 export function currentAssignmentData<
-  R extends { data?: unknown; currentData?: unknown; isFetching?: boolean }
->(query: R): R['data'] | R['currentData'] | undefined {
-  if (query.isFetching) return undefined;
+  R extends {
+    data?: unknown;
+    currentData?: unknown;
+    isFetching?: boolean;
+    originalArgs?: Record<string, unknown>;
+  }
+>(query: R, args: Record<string, unknown>): R['data'] | R['currentData'] | undefined {
+  if (
+    query.isFetching ||
+    (query.originalArgs &&
+      Object.keys({ ...args, ...query.originalArgs }).some(
+        (key) => query.originalArgs?.[key] !== args[key]
+      ))
+  )
+    return undefined;
   return 'currentData' in query ? query.currentData : query.data;
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
-export function useAssignmentPages<T>() {
+export function useAssignmentPages<T extends { id?: string }>(selectable?: (row: T) => boolean) {
   const pageSize = 25;
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState<T[][]>([]);
   const [totalCount, setTotalCount] = useState(Infinity);
-  const items = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
+  const restart = useRef<{ total: number; excluded: Set<string> } | undefined>(undefined);
+  const rawItems = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
+
+  const items = useMemo(
+    () => (selectable ? rawItems.filter(selectable) : rawItems),
+    [rawItems, selectable]
+  );
 
   // Keep the totals while queries are paused during a save.
   const replace = (rows: T[], total: number | string) => {
+    const expected = restart.current;
+    if (
+      expected &&
+      ((Number.isFinite(expected.total) && Number(total) !== expected.total) ||
+        rows.some((row) => row.id !== undefined && expected.excluded.has(row.id)))
+    )
+      return;
     setTotalCount(Number(total));
     setPages((previous) => {
       if (previous[page] === rows) return previous;
@@ -33,16 +58,28 @@ export function useAssignmentPages<T>() {
     }
   };
 
-  const clear = () => {
+  const clear = (delta?: number, excluded = new Set<string>()) => {
+    restart.current =
+      delta === undefined
+        ? undefined
+        : { total: (restart.current?.total ?? totalCount) + delta, excluded };
     setPage(0);
     setPages([]);
     setTotalCount(Infinity);
   };
 
-  return { page, pageSize, items, totalCount, replace, clear, loadNext };
+  return {
+    page,
+    pageSize,
+    items,
+    unloadedCount: totalCount - rawItems.length,
+    replace,
+    clear,
+    loadNext
+  };
 }
 
-interface AssignmentEditorOptions<T> {
+interface AssignmentEditorOptions<T extends { id?: string }> {
   available: ReturnType<typeof useAssignmentPages<T>>;
   assigned: ReturnType<typeof useAssignmentPages<T>>;
   assign: (id: string) => Promise<unknown>;
@@ -110,18 +147,14 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setAssignModal(true);
   };
 
-  const resetPages = () => {
-    available.clear();
-    assigned.clear();
-  };
-
   const handleAssignModalClose = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (saving.current) return;
     setAssignModal(false);
     setMoves(new Map());
     setSaveStatus('idle');
-    resetPages();
+    available.clear();
+    assigned.clear();
   };
 
   const handleAssign = async () => {
@@ -140,13 +173,23 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     if (results.some((result) => result.status === 'fulfilled')) {
       const next = new Map(moves);
+      let assignedDelta = 0;
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
+        assignedDelta += move.assigned ? 1 : -1;
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
-      resetPages();
+      const baseline = Array.from(next.values());
+      available.clear(
+        -assignedDelta,
+        itemIds(baseline.filter((move) => move.saved).map((move) => move.item))
+      );
+      assigned.clear(
+        assignedDelta,
+        itemIds(baseline.filter((move) => !move.saved).map((move) => move.item))
+      );
     }
     setSaveStatus('error');
   };
@@ -195,8 +238,8 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     editor: {
       data,
       workspaceData: assignedItems,
-      availableTotalCount: available.totalCount + data.length - available.items.length,
-      assignedTotalCount: assigned.totalCount + assignedItems.length - assigned.items.length,
+      availableTotalCount: available.unloadedCount + data.length,
+      assignedTotalCount: assigned.unloadedCount + assignedItems.length,
       assignModal,
       handleAssignModal,
       handleAssignModalClose,

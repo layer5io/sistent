@@ -266,10 +266,8 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
     [0, 25, 50].map((start) => ({ teams: rows.slice(start, start + 25), totalCount: rows.length }));
   let left = pages(teams);
   let right = pages([existing]);
-  let fetching = false;
   const { assign, unassign, refresh } = renderAssignment('team', teams, ({ filter, page }) => ({
-    currentData: (filter ? left : right)[page],
-    isFetching: fetching
+    data: (filter ? left : right)[page]
   }));
   scrollToEnd('left');
   expect(screen.getByText('Team 50')).toBeTruthy();
@@ -280,7 +278,6 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
   unassign.mockReturnValueOnce({ unwrap: () => removal.promise });
   unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
   click('Save');
-  fetching = true;
   await act(async () => removal.reject({ status: 503 }));
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();
@@ -291,7 +288,6 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
 
   left = pages(teams.slice(1));
   right = pages([existing, available]);
-  fetching = false;
   refresh();
   expect(screen.getByText('Team 26')).toBeTruthy();
   expect(button('move all right').disabled).toBe(true);
@@ -310,6 +306,27 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
   ]);
+});
+
+it('moves all selectable views on either side of a complete page', async () => {
+  const other = { id: 'second', name: 'Second view' };
+  const missing = { name: 'Missing ID' };
+  const left = { views: [available, missing, other], totalCount: 3 };
+  const right = { views: [existing, missing], totalCount: 2 };
+  const { assign, unassign } = renderAssignment('view', [available], ({ filter }) => ({
+    data: filter ? left : right
+  }));
+  expect(screen.queryByText(missing.name)).toBeNull();
+  expect(button('move all right').disabled).toBe(false);
+  click('move all right');
+  expect(assigned().getByText(other.name)).toBeTruthy();
+  expect(button('move all left').disabled).toBe(false);
+  click('move all left');
+  unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await expectClosed();
+  expect(unassign.mock.calls).toEqual([[{ workspaceId, viewId: existing.id }]]);
+  expect(assign).not.toHaveBeenCalled();
 });
 
 it('waits for the whole batch and retries only the failed removal', async () => {
