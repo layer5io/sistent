@@ -286,13 +286,22 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
   expect(button('move all left').disabled).toBe(true);
   scrollToEnd('left');
 
-  left = pages(teams.slice(1));
+  const fresh = pages([...teams.slice(1), { id: '52', name: 'Team 52' }]);
+  left[0] = fresh[0];
   right = pages([existing, available]);
   refresh();
   expect(screen.getByText('Team 26')).toBeTruthy();
   expect(button('move all right').disabled).toBe(true);
   scrollToEnd('left');
+  expect(screen.getAllByText('Team 26')).toHaveLength(1);
+  expect(screen.queryByText('Team 50')).toBeNull();
+  scrollToEnd('left');
+  left = fresh;
+  refresh();
   expect(screen.getByText('Team 51')).toBeTruthy();
+  expect(button('move all right').disabled).toBe(true);
+  scrollToEnd('left');
+  expect(screen.getByText('Team 52')).toBeTruthy();
   expect(button('move all right').disabled).toBe(false);
   fireEvent.click(screen.getByText('Team 26'));
   click('move selected right');

@@ -26,7 +26,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState<T[][]>([]);
   const [totalCount, setTotalCount] = useState(Infinity);
-  const restart = useRef<{ total: number; excluded: Set<string> } | undefined>(undefined);
+  const membership = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
   const items = useMemo(
@@ -36,13 +36,27 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
 
   // Keep the totals while queries are paused during a save.
   const replace = (rows: T[], total: number | string) => {
-    const expected = restart.current;
+    const previousRows = pages.slice(0, page).flat();
+    const seen = itemIds(previousRows);
+    const conflict = rows.some(({ id }) => {
+      if (id === undefined) return false;
+      if (seen.has(id) || membership.current.get(id) === false) return true;
+      seen.add(id);
+      return false;
+    });
+    const loaded = previousRows.length + rows.length;
     if (
-      expected &&
-      ((Number.isFinite(expected.total) && Number(total) !== expected.total) ||
-        rows.some((row) => row.id !== undefined && expected.excluded.has(row.id)))
-    )
+      conflict ||
+      loaded > Number(total) ||
+      (loaded === Number(total) &&
+        Array.from(membership.current).some(([id, belongs]) => belongs && !seen.has(id)))
+    ) {
+      if (pages[page]) {
+        setPages(pages.slice(0, page));
+        setTotalCount(Infinity);
+      }
       return;
+    }
     setTotalCount(Number(total));
     setPages((previous) => {
       if (previous[page] === rows) return previous;
@@ -58,11 +72,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     }
   };
 
-  const clear = (delta?: number, excluded = new Set<string>()) => {
-    restart.current =
-      delta === undefined
-        ? undefined
-        : { total: (restart.current?.total ?? totalCount) + delta, excluded };
+  const clear = (knownMembership = new Map<string, boolean>()) => {
+    membership.current = knownMembership;
     setPage(0);
     setPages([]);
     setTotalCount(Infinity);
@@ -173,23 +184,15 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     if (results.some((result) => result.status === 'fulfilled')) {
       const next = new Map(moves);
-      let assignedDelta = 0;
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
-        assignedDelta += move.assigned ? 1 : -1;
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
-      const baseline = Array.from(next.values());
-      available.clear(
-        -assignedDelta,
-        itemIds(baseline.filter((move) => move.saved).map((move) => move.item))
-      );
-      assigned.clear(
-        assignedDelta,
-        itemIds(baseline.filter((move) => !move.saved).map((move) => move.item))
-      );
+      const baseline = Array.from(next);
+      available.clear(new Map(baseline.map(([id, move]) => [id, !move.saved])));
+      assigned.clear(new Map(baseline.map(([id, move]) => [id, move.saved])));
     }
     setSaveStatus('error');
   };
