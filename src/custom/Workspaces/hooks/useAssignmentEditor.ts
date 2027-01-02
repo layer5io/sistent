@@ -25,7 +25,9 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const pageSize = 25;
   const [state, setState] = useState({ page: 0, pages: [] as T[][], totalCount: Infinity });
   const { page, pages, totalCount } = state;
-  const membership = useRef(new Map<string, boolean>());
+  const confirmation = useRef<{ pending: Map<string, boolean>; assigned: boolean } | undefined>(
+    undefined
+  );
   const rawItems = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
   const items = useMemo(
@@ -35,11 +37,13 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
 
   // Keep the totals while queries are paused during a save.
   const replace = (rows: T[], total: number | string) => {
+    const guard = confirmation.current;
     const previousRows = pages.slice(0, page).flat();
     const seen = itemIds(previousRows);
     const conflict = rows.some(({ id }) => {
       if (id === undefined) return false;
-      if (seen.has(id) || membership.current.get(id) === false) return true;
+      if (seen.has(id) || (guard?.pending.has(id) && guard.pending.get(id) !== guard.assigned))
+        return true;
       seen.add(id);
       return false;
     });
@@ -48,12 +52,21 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       conflict ||
       loaded > Number(total) ||
       (loaded === Number(total) &&
-        Array.from(membership.current).some(([id, belongs]) => belongs && !seen.has(id)))
+        guard &&
+        Array.from(guard.pending).some(
+          ([id, assigned]) => assigned === guard.assigned && !seen.has(id)
+        ))
     ) {
       if (page > 0 || pages.length) {
         setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
       }
       return;
+    }
+    if (guard) {
+      for (const [id, assigned] of guard.pending) {
+        if (assigned === guard.assigned ? seen.has(id) : loaded === Number(total))
+          guard.pending.delete(id);
+      }
     }
     setState((current) => {
       if (current.page !== page) return current;
@@ -74,8 +87,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     );
   };
 
-  const clear = (knownMembership = new Map<string, boolean>()) => {
-    membership.current = knownMembership;
+  const clear = (guard?: typeof confirmation.current) => {
+    confirmation.current = guard;
     setState({ page: 0, pages: [], totalCount: Infinity });
   };
 
@@ -134,6 +147,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   const [assignModal, setAssignModal] = useState(false);
   const [moves, setMoves] = useState(() => new Map<string, Move<T>>());
   const [saveStatus, setSaveStatus] = useState<AssignmentSaveStatus>('idle');
+  const pending = useRef(new Map<string, boolean>());
   const saving = useRef(false);
 
   const data = useMemo(() => applyMoves(available.items, moves, false), [available.items, moves]);
@@ -164,6 +178,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setAssignModal(false);
     setMoves(new Map());
     setSaveStatus('idle');
+    pending.current.clear();
     available.clear();
     assigned.clear();
   };
@@ -184,16 +199,15 @@ export default function useAssignmentEditor<T extends { id?: string }>({
 
     if (results.some((result) => result.status === 'fulfilled')) {
       const next = new Map(moves);
-      const confirmed = new Map<string, boolean>();
       results.forEach((result, index) => {
         if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
-        confirmed.set(id, move.assigned);
+        pending.current.set(id, move.assigned);
         next.set(id, { ...move, saved: move.assigned });
       });
       setMoves(next);
-      available.clear(new Map(Array.from(confirmed, ([id, belongs]) => [id, !belongs])));
-      assigned.clear(confirmed);
+      available.clear({ pending: pending.current, assigned: false });
+      assigned.clear({ pending: pending.current, assigned: true });
     }
     setSaveStatus('error');
   };

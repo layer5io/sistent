@@ -219,7 +219,7 @@ it.each(['design', 'view', 'team', 'environment'] as const)(
 );
 
 it('keeps a committed addition and a failed removal distinct across refresh and paging', async () => {
-  const left = { teams: [available], totalCount: 1 };
+  let left = { teams: [available], totalCount: 1 };
   const right = [
     { teams: [existing], totalCount: 26 },
     { teams: [{ id: 'next', name: 'Next assigned' }], totalCount: 27 }
@@ -239,6 +239,10 @@ it('keeps a committed addition and a failed removal distinct across refresh and 
 
   right[0] = { teams: [existing, available], totalCount: 27 };
   refresh();
+  left = { teams: [available, { id: 'external', name: 'Other available' }], totalCount: 2 };
+  right[0] = { teams: [existing], totalCount: 26 };
+  refresh();
+  expect(screen.getByText('Other available')).toBeTruthy();
   scrollToEnd('right');
   expect(assigned().getByText('Next assigned')).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();
@@ -251,6 +255,55 @@ it('keeps a committed addition and a failed removal distinct across refresh and 
   expect(unassign.mock.calls).toEqual([
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
+  ]);
+});
+
+it('retains an unconfirmed write through a second mixed save', async () => {
+  const teams = [
+    available,
+    ...Array.from({ length: 49 }, (_, i) => ({ id: String(i + 2), name: `Team ${i + 2}` }))
+  ];
+  let pages = [teams.slice(0, 25), teams.slice(25)].map((rows) => ({
+    teams: rows,
+    totalCount: 50
+  }));
+  const right = { teams: [existing], totalCount: 1 };
+  const { assign, refresh } = renderAssignment('team', teams, ({ filter, page }) => ({
+    data: filter ? pages[page] : right
+  }));
+  scrollToEnd('left');
+  for (const id of ['40', '50']) fireEvent.click(screen.getByText(`Team ${id}`));
+  click('move selected right');
+  let attempt = 1;
+  assign.mockImplementation(({ teamId }) => ({
+    unwrap: () =>
+      teamId === available.id || attempt >= 3 || (attempt === 2 && teamId === '50')
+        ? Promise.resolve()
+        : Promise.reject({ status: 503 })
+  }));
+  click('Save');
+  await screen.findByRole('alert');
+  attempt++;
+  click('Save');
+  await screen.findByRole('alert');
+  scrollToEnd('left');
+  expect(screen.queryByText('Team 2')).toBeNull();
+  const fresh = teams.slice(1, -1);
+  pages = [fresh.slice(0, 25), fresh.slice(25)].map((rows) => ({ teams: rows, totalCount: 48 }));
+  refresh();
+  scrollToEnd('left');
+  expect(screen.getByText('Team 26')).toBeTruthy();
+  expect(button('move all right').disabled).toBe(false);
+  attempt++;
+  click('Save');
+  await expectClosed();
+  expect(assign.mock.calls.map(([arg]) => arg.teamId)).toEqual([
+    available.id,
+    '40',
+    '50',
+    '40',
+    '50',
+    '40'
   ]);
 });
 
