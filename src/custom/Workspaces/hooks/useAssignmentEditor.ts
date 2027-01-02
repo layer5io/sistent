@@ -59,29 +59,25 @@ export function useAssignmentResult<
       (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
   const trackedFresh = currentRequest && query.status === 'fulfilled';
   const result = 'currentData' in query ? query.currentData : query.data;
+  const readKey = skip ? undefined : JSON.stringify([args, restartedAt]);
   const dataOnlyKey =
-    restartedAt !== undefined &&
-    !query.error &&
-    !query.isError &&
-    !query.status &&
-    !query.originalArgs &&
-    !query.requestId
-      ? JSON.stringify([restartedAt, args])
+    !query.error && !query.isError && !query.status && !query.originalArgs && !query.requestId
+      ? readKey
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
   const deliveredAfterWait = dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
   const dataOnlyFresh =
+    restartedAt !== undefined &&
     !waiting &&
     dataOnlyKey !== undefined &&
     (query.fulfilledTimeStamp !== undefined
-      ? query.fulfilledTimeStamp > restartedAt!
+      ? query.fulfilledTimeStamp > restartedAt
       : deliveredAfterWait);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
-  const readKey = skip ? undefined : JSON.stringify([args, restartedAt]);
   const [replacement, setReplacement] = useState<{
     key: typeof readKey;
     fulfilledTimeStamp?: number;
@@ -97,7 +93,7 @@ export function useAssignmentResult<
     (query.status === undefined || query.status === 'fulfilled') &&
     (restartedAt === undefined || fresh) &&
     (query.fulfilledTimeStamp === undefined
-      ? dataOnlyFresh && deliveredAfterWait
+      ? deliveredAfterWait
       : query.fulfilledTimeStamp > (replacement?.fulfilledTimeStamp ?? 0));
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
@@ -284,12 +280,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       }
       replacing = !!refetch?.(false);
     }
-    if (stale) {
+    if (stale && page === 0) {
       freshPrefixLength.current = 0;
       if (pages[page]) setState({ ...state, pages: pages.slice(0, page), totalCount: Infinity });
       return;
     }
-    const incomplete = conflict || (page > 0 && state.incomplete);
+    const incomplete = stale || conflict || (page > 0 && state.incomplete);
     const complete = !incomplete && loaded === count;
     if (fresh || pages[page] !== rows || totalCount !== count) {
       freshPrefixLength.current =

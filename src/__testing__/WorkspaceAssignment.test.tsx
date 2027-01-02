@@ -761,6 +761,58 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
+it('keeps paging past a repeated cached tail after a mixed save', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const initial = { teams: [available, ...rows.slice(1)], totalCount: 51 };
+  const prefix = { teams: rows, totalCount: 51 };
+  const tail = {
+    teams: [rows[24], available, { id: 'middle', name: 'Middle team' }],
+    totalCount: 51
+  };
+  const last = { teams: [{ id: 'last', name: 'Last team' }], totalCount: 51 };
+  const right = { teams: [existing], totalCount: 1 };
+  const { assign, unassign } = renderAssignment('team', [available], (args, options) => ({
+    data: args.filter
+      ? [options.refetchOnMountOrArgChange ? prefix : initial, tail, last][args.page]
+      : right
+  }));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject(Error('failed')) });
+  click('Save');
+  await screen.findByRole('alert');
+  scrollToEnd('left');
+  scrollToEnd('left');
+  expect(screen.getByText('Middle team')).toBeTruthy();
+  scrollToEnd('left');
+  expect(screen.getByText('Last team')).toBeTruthy();
+  expect(screen.getAllByText(available.name)).toHaveLength(1);
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all right').disabled).toBe(true);
+  expect(assign).toHaveBeenCalledTimes(1);
+});
+
+it('recovers an opening read when the host withholds then delivers the same page', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 1 };
+  const refetch = jest.fn().mockRejectedValue(Error('read failed'));
+  let phase = 'failed';
+  const { refresh } = renderAssignment('team', [available], (args) => {
+    if (args.filter) return { data: left };
+    if (phase === 'failed') return { error: true, refetch };
+    return { data: phase === 'waiting' ? undefined : right, refetch };
+  });
+  await screen.findByRole('button', { name: 'Retry loading' });
+  phase = 'waiting';
+  refresh();
+  phase = 'delivered';
+  refresh();
+  expect(assigned().getByText(existing.name)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
 it('retries an initial error-only read once before manual recovery', async () => {
   const left = { teams: [available], totalCount: 1 };
   const right = { teams: [existing], totalCount: 1 };
