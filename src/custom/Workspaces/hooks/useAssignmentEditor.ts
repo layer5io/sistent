@@ -35,11 +35,30 @@ export function useAssignmentResult<
     !!query.originalArgs &&
     !!query.requestId &&
     typeof query.startedTimeStamp === 'number';
-  const fresh =
+  const trackedFresh =
     tracked &&
     query.status === 'fulfilled' &&
     (query.startedTimeStamp! > restartedAt ||
       (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
+  const result = 'currentData' in query ? query.currentData : query.data;
+  const dataOnlyKey =
+    restartedAt !== undefined && !query.status && !query.originalArgs && !query.requestId
+      ? JSON.stringify([restartedAt, args])
+      : undefined;
+  const delivery = useRef<{ key: string; data: unknown } | undefined>(undefined);
+  const waiting = query.isFetching || result === undefined;
+  const dataOnlyFresh =
+    dataOnlyKey !== undefined &&
+    delivery.current?.key === dataOnlyKey &&
+    !waiting &&
+    (delivery.current.data === undefined || delivery.current.data === result);
+  useEffect(() => {
+    delivery.current =
+      dataOnlyKey !== undefined && (waiting || dataOnlyFresh)
+        ? { key: dataOnlyKey, data: waiting ? undefined : result }
+        : undefined;
+  }, [dataOnlyKey, waiting, dataOnlyFresh, result]);
+  const fresh = trackedFresh || dataOnlyFresh;
   const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
   useEffect(() => {
     if (
@@ -67,12 +86,7 @@ export function useAssignmentResult<
     restartedAt,
     fresh
   ]);
-  const data =
-    matches && !query.isFetching && (!tracked || fresh)
-      ? 'currentData' in query
-        ? query.currentData
-        : query.data
-      : undefined;
+  const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
   return { data: data as R['data'] | R['currentData'] | undefined, fresh };
 }
 

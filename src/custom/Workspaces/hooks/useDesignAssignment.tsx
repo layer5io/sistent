@@ -35,6 +35,7 @@ const useDesignAssignment = ({
       unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
     });
 
+  const skip = skipQueries || !isDesignsVisible;
   const designsArgs = withDefaultPageArgs({
     workspaceId,
     page: available.page,
@@ -43,12 +44,12 @@ const useDesignAssignment = ({
   });
   const designsQuery = useGetDesignsOfWorkspaceQuery(designsArgs, {
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
-    skip: skipQueries || !isDesignsVisible
+    skip
   });
   const { data: designs, fresh: designsFresh } = useAssignmentResult(
     designsQuery,
     designsArgs,
-    available.restartedAt
+    skip ? undefined : available.restartedAt
   );
 
   const designsOfWorkspaceArgs = withDefaultPageArgs({
@@ -58,28 +59,28 @@ const useDesignAssignment = ({
   });
   const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(designsOfWorkspaceArgs, {
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
-    skip: skipQueries || !isDesignsVisible
+    skip
   });
   const { data: designsOfWorkspace, fresh: designsOfWorkspaceFresh } = useAssignmentResult(
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
-    assigned.restartedAt
+    skip ? undefined : assigned.restartedAt
   );
 
   useEffect(() => {
-    if (skipQueries || !designs?.designs) return;
+    if (skip || !designs?.designs) return;
     available.replace(designs.designs, designs.totalCount, designsFresh, reconcileAvailable);
-  }, [designs, designsFresh, skipQueries]);
+  }, [designs, designsFresh, skip]);
 
   useEffect(() => {
-    if (skipQueries || !designsOfWorkspace?.designs) return;
+    if (skip || !designsOfWorkspace?.designs) return;
     assigned.replace(
       designsOfWorkspace.designs,
       designsOfWorkspace.totalCount,
       designsOfWorkspaceFresh,
       reconcileAssigned
     );
-  }, [designsOfWorkspace, designsOfWorkspaceFresh, skipQueries]);
+  }, [designsOfWorkspace, designsOfWorkspaceFresh, skip]);
 
   return { ...editor, isActivityOccurred };
 };

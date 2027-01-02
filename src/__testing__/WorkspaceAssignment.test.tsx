@@ -630,6 +630,33 @@ it('does not repeat a lost removal when the available page already shows the ite
   expect(assign).toHaveBeenLastCalledWith({ workspaceId, teamId: existing.id });
 });
 
+it('retries only the outstanding move after a data-only available page arrives', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 50 };
+  const confirmed = { teams: [existing, available], totalCount: 2 };
+  let delivered = false;
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args, options) => {
+    if (options.skip) return {};
+    if (!args.filter) return { data: right };
+    if (!options.refetchOnMountOrArgChange) return { data: left };
+    return { data: delivered ? confirmed : undefined };
+  });
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  assign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+
+  delivered = true;
+  refresh();
+  click('Save');
+  await expectClosed();
+  expect(assign).toHaveBeenCalledTimes(2);
+  expect(unassign).toHaveBeenCalledTimes(1);
+});
+
 it('loads a new available page while the empty list sentinel stays visible', async () => {
   const rows = [
     available,

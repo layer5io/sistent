@@ -33,6 +33,7 @@ const useTeamAssignment = ({
     unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap()
   });
 
+  const skip = skipQueries || !isTeamsVisible;
   const teamsArgs = withDefaultPageArgs({
     workspaceId,
     page: available.page,
@@ -41,12 +42,12 @@ const useTeamAssignment = ({
   });
   const teamsQuery = useGetTeamsOfWorkspaceQuery(teamsArgs, {
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
-    skip: skipQueries || !isTeamsVisible
+    skip
   });
   const { data: teams, fresh: teamsFresh } = useAssignmentResult(
     teamsQuery,
     teamsArgs,
-    available.restartedAt
+    skip ? undefined : available.restartedAt
   );
 
   const teamsOfWorkspaceArgs = withDefaultPageArgs({
@@ -56,28 +57,28 @@ const useTeamAssignment = ({
   });
   const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(teamsOfWorkspaceArgs, {
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
-    skip: skipQueries || !isTeamsVisible
+    skip
   });
   const { data: teamsOfWorkspace, fresh: teamsOfWorkspaceFresh } = useAssignmentResult(
     teamsOfWorkspaceQuery,
     teamsOfWorkspaceArgs,
-    assigned.restartedAt
+    skip ? undefined : assigned.restartedAt
   );
 
   useEffect(() => {
-    if (skipQueries || !teams?.teams) return;
+    if (skip || !teams?.teams) return;
     available.replace(teams.teams, teams.totalCount, teamsFresh, reconcileAvailable);
-  }, [teams, teamsFresh, skipQueries]);
+  }, [teams, teamsFresh, skip]);
 
   useEffect(() => {
-    if (skipQueries || !teamsOfWorkspace?.teams) return;
+    if (skip || !teamsOfWorkspace?.teams) return;
     assigned.replace(
       teamsOfWorkspace.teams,
       teamsOfWorkspace.totalCount,
       teamsOfWorkspaceFresh,
       reconcileAssigned
     );
-  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skipQueries]);
+  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skip]);
 
   return editor;
 };

@@ -39,6 +39,7 @@ const useViewAssignment = ({
       unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
     });
 
+  const skip = skipQueries || !isViewsVisible;
   const viewsArgs = withDefaultPageArgs({
     workspaceId,
     page: available.page,
@@ -47,12 +48,12 @@ const useViewAssignment = ({
   });
   const viewsQuery = useGetViewsOfWorkspaceQuery(viewsArgs, {
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
-    skip: skipQueries || !isViewsVisible
+    skip
   });
   const { data: views, fresh: viewsFresh } = useAssignmentResult(
     viewsQuery,
     viewsArgs,
-    available.restartedAt
+    skip ? undefined : available.restartedAt
   );
 
   const viewsOfWorkspaceArgs = withDefaultPageArgs({
@@ -62,28 +63,28 @@ const useViewAssignment = ({
   });
   const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(viewsOfWorkspaceArgs, {
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
-    skip: skipQueries || !isViewsVisible
+    skip
   });
   const { data: viewsOfWorkspace, fresh: viewsOfWorkspaceFresh } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
-    assigned.restartedAt
+    skip ? undefined : assigned.restartedAt
   );
 
   useEffect(() => {
-    if (skipQueries || !views?.views) return;
+    if (skip || !views?.views) return;
     available.replace(views.views, views.totalCount, viewsFresh, reconcileAvailable);
-  }, [views, viewsFresh, skipQueries]);
+  }, [views, viewsFresh, skip]);
 
   useEffect(() => {
-    if (skipQueries || !viewsOfWorkspace?.views) return;
+    if (skip || !viewsOfWorkspace?.views) return;
     assigned.replace(
       viewsOfWorkspace.views,
       viewsOfWorkspace.totalCount,
       viewsOfWorkspaceFresh,
       reconcileAssigned
     );
-  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skipQueries]);
+  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skip]);
 
   return { ...editor, isActivityOccurred };
 };

@@ -35,6 +35,7 @@ const useEnvironmentAssignment = ({
       unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap()
   });
 
+  const skip = skipQueries || !isEnvironmentsVisible;
   const environmentsArgs = withDefaultPageArgs({
     workspaceId,
     page: available.page,
@@ -43,12 +44,12 @@ const useEnvironmentAssignment = ({
   });
   const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(environmentsArgs, {
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
-    skip: skipQueries || !isEnvironmentsVisible
+    skip
   });
   const { data: environments, fresh: environmentsFresh } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
-    available.restartedAt
+    skip ? undefined : available.restartedAt
   );
 
   const environmentsOfWorkspaceArgs = withDefaultPageArgs({
@@ -60,35 +61,35 @@ const useEnvironmentAssignment = ({
     environmentsOfWorkspaceArgs,
     {
       refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
-      skip: skipQueries || !isEnvironmentsVisible
+      skip
     }
   );
   const { data: environmentsOfWorkspace, fresh: environmentsOfWorkspaceFresh } =
     useAssignmentResult(
       environmentsOfWorkspaceQuery,
       environmentsOfWorkspaceArgs,
-      assigned.restartedAt
+      skip ? undefined : assigned.restartedAt
     );
 
   useEffect(() => {
-    if (skipQueries || !environments?.environments) return;
+    if (skip || !environments?.environments) return;
     available.replace(
       environments.environments,
       environments.totalCount,
       environmentsFresh,
       reconcileAvailable
     );
-  }, [environments, environmentsFresh, skipQueries]);
+  }, [environments, environmentsFresh, skip]);
 
   useEffect(() => {
-    if (skipQueries || !environmentsOfWorkspace?.environments) return;
+    if (skip || !environmentsOfWorkspace?.environments) return;
     assigned.replace(
       environmentsOfWorkspace.environments,
       environmentsOfWorkspace.totalCount,
       environmentsOfWorkspaceFresh,
       reconcileAssigned
     );
-  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skipQueries]);
+  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
 
   return editor;
 };
