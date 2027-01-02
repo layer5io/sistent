@@ -560,9 +560,10 @@ it.each([true, false])(
   }
 );
 
-it.each([false, true])(
-  'resolves an undo when a withheld page arrives after its retry rejected (timestamped: %s)',
-  async (timestamped) => {
+it.each(['untimestamped', 'rejected', 'resolved', 'void'])(
+  'resolves an undo when a withheld page arrives after its retry rejected (%s)',
+  async (outcome) => {
+    const timestamped = outcome !== 'untimestamped';
     const left = { teams: [available], totalCount: 1 };
     const right = { teams: [existing], totalCount: 1 };
     const confirmed = { teams: [existing, available], totalCount: 2 };
@@ -579,6 +580,7 @@ it.each([false, true])(
       return {
         data: phase === 'delivered' ? confirmed : undefined,
         isFetching: timestamped && phase === 'waiting',
+        isError: timestamped && phase === 'waiting',
         refetch,
         fulfilledTimeStamp
       };
@@ -596,7 +598,10 @@ it.each([false, true])(
       refresh();
       expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
       expect(button('Save').disabled).toBe(true);
+      if (outcome === 'resolved') refetch.mockResolvedValueOnce(undefined);
+      if (outcome === 'void') refetch.mockReturnValueOnce(undefined);
       await act(async () => click('Retry loading'));
+      expect(button('Save').disabled).toBe(true);
       phase = 'waiting';
       refresh();
       phase = 'stale';

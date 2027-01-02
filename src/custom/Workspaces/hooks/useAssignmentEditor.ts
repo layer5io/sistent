@@ -69,7 +69,10 @@ export function useAssignmentResult<
   const result = 'currentData' in query ? query.currentData : query.data;
   const readKey = skip ? undefined : JSON.stringify([args, restartedAt, rebuiltAt]);
   const dataOnlyKey =
-    !query.error && !query.isError && !query.status && !query.originalArgs && !query.requestId
+    (query.isFetching || (!query.error && !query.isError)) &&
+    !query.status &&
+    !query.originalArgs &&
+    !query.requestId
       ? readKey
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
@@ -82,23 +85,21 @@ export function useAssignmentResult<
         (restartedAt !== undefined && query.fulfilledTimeStamp === cutoff && deliveredAfterWait);
   const dataCutoff = restartedAt ?? rebuiltAt;
   const dataOnlyFresh =
-    dataCutoff !== undefined &&
-    !waiting &&
-    dataOnlyKey !== undefined &&
-    deliveredAfter(dataCutoff);
+    dataCutoff !== undefined && !waiting && dataOnlyKey !== undefined && deliveredAfter(dataCutoff);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
   const [replacement, setReplacement] = useState<{
     key: typeof readKey;
-    fulfilledTimeStamp: number;
+    fulfilledTimeStamp?: number;
     read: PromiseLike<unknown> | 'rejected';
+    retryingTimestampedRead: boolean;
   }>();
   const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
   const readCutoff = (activeRead && replacement?.fulfilledTimeStamp) || 0;
   const newerDelivery =
-    activeRead === 'rejected' &&
+    (activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead)) &&
     matches &&
     !waiting &&
     !query.isError &&
@@ -117,18 +118,37 @@ export function useAssignmentResult<
     ((prefix = false) => {
       if (prefix && (trackedFresh || (dataOnlyFresh && deliveredAfterWait))) return;
       const read = query.refetch!() as PromiseLike<unknown> | undefined;
+      const retryingTimestampedRead =
+        activeRead === 'rejected' &&
+        !query.originalArgs &&
+        !query.status &&
+        !query.requestId &&
+        replacement?.fulfilledTimeStamp !== undefined;
+      const fulfilledTimeStamp =
+        query.fulfilledTimeStamp === undefined
+          ? activeRead && replacement?.fulfilledTimeStamp
+          : Math.max(readCutoff, query.fulfilledTimeStamp);
       if (typeof read?.then !== 'function') {
-        if (replacement) setReplacement(undefined);
+        if (replacement) {
+          setReplacement(
+            retryingTimestampedRead ? { ...replacement, fulfilledTimeStamp } : undefined
+          );
+        }
         return false;
       }
       const pending = {
         key: readKey,
+        retryingTimestampedRead,
         read,
-        fulfilledTimeStamp: Math.max(readCutoff, query.fulfilledTimeStamp ?? 0)
+        fulfilledTimeStamp
       };
       setReplacement(pending);
       read.then(
-        () => setReplacement((current) => (current === pending ? undefined : current)),
+        () =>
+          setReplacement((current) => {
+            if (current !== pending) return current;
+            return retryingTimestampedRead ? { ...pending, read: 'rejected' } : undefined;
+          }),
         () =>
           setReplacement((current) =>
             current === pending ? { ...pending, read: 'rejected' } : current
