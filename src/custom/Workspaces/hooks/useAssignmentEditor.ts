@@ -77,11 +77,12 @@ export function useAssignmentResult<
   );
   useEffect(() => {
     if (lastError.current?.key !== dataOnlyPage) lastError.current = undefined;
-    if (dataOnlyPage !== undefined && hostReadError && query.fulfilledTimeStamp !== undefined) {
+    const timestamp = query.fulfilledTimeStamp ?? lastError.current?.timestamp;
+    if (dataOnlyPage !== undefined && hostReadError && timestamp !== undefined) {
       lastError.current = {
         key: dataOnlyPage,
         recovered: false,
-        timestamp: Math.max(lastError.current?.timestamp ?? 0, query.fulfilledTimeStamp)
+        timestamp: Math.max(lastError.current?.timestamp ?? 0, timestamp)
       };
     }
   }, [dataOnlyPage, hostReadError, query.fulfilledTimeStamp]);

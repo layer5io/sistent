@@ -569,7 +569,9 @@ it('keeps manual retry on a full page until a waited timestamp tie arrives', asy
   let phase = 'cached';
   const { assign, refresh } = renderAssignment('team', [available], (args) => {
     if (args.filter) return { data: left };
+    if (phase === 'untimestamped error') return { isError: true, refetch };
     return {
+      isFetching: phase === 'waiting',
       data: phase === 'waiting' ? undefined : right,
       isError: phase === 'error',
       fulfilledTimeStamp: phase === 'cached' ? 1 : timestamp,
@@ -579,19 +581,21 @@ it('keeps manual retry on a full page until a waited timestamp tie arrives', asy
   assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
   click('Save');
   await screen.findByRole('alert');
-  phase = 'error';
-  refresh();
-  expect(button('Retry loading')).toBeTruthy();
-  phase = 'delivered';
-  refresh();
-  expect(button('Retry loading')).toBeTruthy();
-  expect(refetch).not.toHaveBeenCalled();
-  phase = 'waiting';
-  refresh();
-  phase = 'delivered';
-  refresh();
-  refresh();
-  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  for (const failure of ['error', 'untimestamped error']) {
+    phase = failure;
+    refresh();
+    expect(button('Retry loading')).toBeTruthy();
+    phase = 'delivered';
+    refresh();
+    expect(button('Retry loading')).toBeTruthy();
+    expect(refetch).not.toHaveBeenCalled();
+    phase = 'waiting';
+    refresh();
+    phase = 'delivered';
+    refresh();
+    refresh();
+    expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  }
 });
 
 it.each([
