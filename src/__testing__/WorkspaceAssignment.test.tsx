@@ -573,7 +573,15 @@ it.each([false, true])(
       if (!options.refetchOnMountOrArgChange) return { data: args.filter ? left : right };
       if (args.filter) return {};
       if (phase === 'failed') return { error: { status: 503 }, refetch, fulfilledTimeStamp };
-      return { data: phase === 'delivered' ? confirmed : undefined, refetch, fulfilledTimeStamp };
+      if (phase === 'stale' && fulfilledTimeStamp !== undefined) {
+        return { data: right, refetch, fulfilledTimeStamp: fulfilledTimeStamp - 1 };
+      }
+      return {
+        data: phase === 'delivered' ? confirmed : undefined,
+        isFetching: timestamped && phase === 'waiting',
+        refetch,
+        fulfilledTimeStamp
+      };
     });
     assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
     click('Save');
@@ -583,6 +591,14 @@ it.each([false, true])(
     phase = 'waiting';
     refresh();
     expect(button('Save').disabled).toBe(true);
+    if (timestamped) {
+      phase = 'stale';
+      refresh();
+      expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
+      expect(button('Save').disabled).toBe(true);
+      phase = 'waiting';
+      refresh();
+    }
     phase = 'delivered';
     refresh();
     expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
@@ -965,25 +981,35 @@ it('keeps paging past a repeated cached tail after a mixed save', async () => {
   expect(assign).toHaveBeenCalledTimes(1);
 });
 
-it('recovers an opening read when the host withholds then delivers the same page', async () => {
-  const left = { teams: [available], totalCount: 1 };
-  const right = { teams: [existing], totalCount: 1 };
-  const refetch = jest.fn().mockRejectedValue(Error('read failed'));
-  let phase = 'failed';
-  const { refresh } = renderAssignment('team', [available], (args) => {
-    if (args.filter) return { data: left };
-    if (phase === 'failed') return { error: true, refetch };
-    return { data: phase === 'waiting' ? undefined : right, refetch };
-  });
-  await screen.findByRole('button', { name: 'Retry loading' });
-  phase = 'waiting';
-  refresh();
-  phase = 'delivered';
-  refresh();
-  expect(assigned().getByText(existing.name)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
-  expect(refetch).toHaveBeenCalledTimes(1);
-});
+it.each([false, true])(
+  'recovers an opening read after a same-page wait (timestamped: %s)',
+  async (timestamped) => {
+    const left = { teams: [available], totalCount: 1 };
+    const right = { teams: [existing], totalCount: 1 };
+    const refetch = jest.fn().mockRejectedValue(Error('read failed'));
+    let fulfilledTimeStamp = timestamped ? 1000 : undefined;
+    let phase = 'failed';
+    const { refresh } = renderAssignment('team', [available], (args) => {
+      if (args.filter) return { data: left };
+      if (phase === 'failed') return { error: true, refetch, fulfilledTimeStamp };
+      return { data: phase === 'waiting' ? undefined : right, refetch, fulfilledTimeStamp };
+    });
+    await screen.findByRole('button', { name: 'Retry loading' });
+    phase = 'waiting';
+    refresh();
+    phase = 'delivered';
+    refresh();
+    if (timestamped) {
+      expect(assigned().queryByText(existing.name)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
+      fulfilledTimeStamp = 1001;
+      refresh();
+    }
+    expect(assigned().getByText(existing.name)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+    expect(refetch).toHaveBeenCalledTimes(1);
+  }
+);
 
 it('retries an initial error-only read once before manual recovery', async () => {
   const left = { teams: [available], totalCount: 1 };
