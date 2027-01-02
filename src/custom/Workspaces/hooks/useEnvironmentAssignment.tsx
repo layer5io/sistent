@@ -70,12 +70,16 @@ const useEnvironmentAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
-    available.replace(environmentsPage, environments.environments);
+    available.replace(environmentsPage, environments.environments, environments.totalCount);
   }, [environments, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !environmentsOfWorkspace?.environments) return;
-    assigned.replace(environmentsOfWorkspacePage, environmentsOfWorkspace.environments);
+    assigned.replace(
+      environmentsOfWorkspacePage,
+      environmentsOfWorkspace.environments,
+      environmentsOfWorkspace.totalCount
+    );
   }, [environmentsOfWorkspace, skipQueries]);
 
   const handleAssignablePageEnvironment = () => {
@@ -98,6 +102,8 @@ const useEnvironmentAssignment = ({
     ...editor,
     data: available.items,
     workspaceData: assigned.items,
+    availableTotalCount: available.totalCount,
+    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageEnvironment,
     handleAssignedPage: handleAssignedPageEnvironment
   };

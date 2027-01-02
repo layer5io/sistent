@@ -68,12 +68,12 @@ const useTeamAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;
-    available.replace(teamsPage, teams.teams);
+    available.replace(teamsPage, teams.teams, teams.totalCount);
   }, [teams, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !teamsOfWorkspace?.teams) return;
-    assigned.replace(teamsOfWorkspacePage, teamsOfWorkspace.teams);
+    assigned.replace(teamsOfWorkspacePage, teamsOfWorkspace.teams, teamsOfWorkspace.totalCount);
   }, [teamsOfWorkspace, skipQueries]);
 
   const handleAssignablePageTeam = () => {
@@ -95,6 +95,8 @@ const useTeamAssignment = ({
     ...editor,
     data: available.items,
     workspaceData: assigned.items,
+    availableTotalCount: available.totalCount,
+    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageTeam,
     handleAssignedPage: handleAssignedPageTeam
   };

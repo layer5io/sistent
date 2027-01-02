@@ -315,8 +315,8 @@ const EnvironmentTable: React.FC<EnvironmentTableProps> = ({
         emptyStateIcon={<EnvironmentIcon height="5rem" width="5rem" fill={'#808080'} />}
         handleAssignablePage={environmentAssignment.handleAssignablePage}
         handleAssignedPage={environmentAssignment.handleAssignedPage}
-        originalLeftCount={environmentAssignment.data?.length || 0}
-        originalRightCount={environmentsOfWorkspace?.totalCount || 0}
+        originalLeftCount={environmentAssignment.availableTotalCount}
+        originalRightCount={environmentAssignment.assignedTotalCount}
         onAssign={environmentAssignment.handleAssign}
         saveStatus={environmentAssignment.saveStatus}
         disableTransfer={environmentAssignment.disableTransferButton}

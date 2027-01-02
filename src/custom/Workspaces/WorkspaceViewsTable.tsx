@@ -397,8 +397,8 @@ const WorkspaceViewsTable: React.FC<ViewsTableProps> = ({
         emptyStateIcon={<EnvironmentIcon height="5rem" width="5rem" fill={'#808080'} />}
         handleAssignablePage={viewAssignment.handleAssignablePage}
         handleAssignedPage={viewAssignment.handleAssignedPage}
-        originalLeftCount={viewAssignment.data?.length || 0}
-        originalRightCount={viewsOfWorkspace?.totalCount || 0}
+        originalLeftCount={viewAssignment.availableTotalCount}
+        originalRightCount={viewAssignment.assignedTotalCount}
         onAssign={viewAssignment.handleAssign}
         saveStatus={viewAssignment.saveStatus}
         disableTransfer={viewAssignment.disableTransferButton}

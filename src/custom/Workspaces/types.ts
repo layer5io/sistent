@@ -18,6 +18,8 @@ export type AssignmentSaveStatus = 'idle' | 'saving' | 'error';
 export interface AssignmentHookResult<T> {
   data: T[];
   workspaceData: T[];
+  availableTotalCount: number;
+  assignedTotalCount: number;
   assignModal: boolean;
   handleAssignModal: (e?: React.MouseEvent) => void;
   handleAssignModalClose: (e?: React.MouseEvent) => void;

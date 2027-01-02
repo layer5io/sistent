@@ -25,7 +25,7 @@ const existing = { id: 'old', name: 'Existing item' };
 function renderAssignment(
   kind: 'design' | 'view' | 'team' | 'environment',
   availableItems = [available],
-  queryOverride?: (args: { filter?: string }) => unknown
+  queryOverride?: (args: { filter?: string }, options: { skip: boolean }) => unknown
 ) {
   const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
@@ -85,8 +85,8 @@ function renderAssignment(
           handleAssignedData={editor.handleAssignData}
           handleAssignablePage={editor.handleAssignablePage}
           handleAssignedPage={editor.handleAssignedPage}
-          originalLeftCount={availableItems.length}
-          originalRightCount={1}
+          originalLeftCount={editor.availableTotalCount}
+          originalRightCount={editor.assignedTotalCount}
           isAssignAllowed
           isRemoveAllowed
           onAssign={editor.handleAssign}
@@ -136,6 +136,31 @@ it.each(['design', 'view', 'team', 'environment'] as const)(
     expect(screen.queryByRole('alert')).toBeNull();
     await act(async () => retry.resolve());
     await expectClosed();
+  }
+);
+
+it.each(['design', 'view', 'team', 'environment'] as const)(
+  'blocks bulk moves on partially loaded %s lists even after a failed save',
+  async (kind) => {
+    const items = [available, { id: 'other', name: 'Other item' }];
+    const left = { [`${kind}s`]: items, totalCount: 50 };
+    const right = { [`${kind}s`]: [existing], totalCount: 30 };
+    const { assign } = renderAssignment(kind, items, ({ filter }, { skip }) => ({
+      currentData: skip ? undefined : filter ? left : right
+    }));
+    const expectBulkMovesDisabled = () => {
+      expect(button('move all right').disabled).toBe(true);
+      expect(button('move all left').disabled).toBe(true);
+    };
+    expectBulkMovesDisabled();
+
+    const save = Promise.withResolvers<void>();
+    assign.mockReturnValueOnce({ unwrap: () => save.promise });
+    click('Save');
+    expectBulkMovesDisabled();
+    await act(async () => save.reject({ status: 503 }));
+    expect(button('Save').disabled).toBe(false);
+    expectBulkMovesDisabled();
   }
 );
 

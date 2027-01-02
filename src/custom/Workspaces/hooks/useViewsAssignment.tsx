@@ -74,7 +74,8 @@ const useViewAssignment = ({
     const items: MesheryViewWithLocation[] = views.views;
     available.replace(
       viewsPage,
-      items.filter((view) => typeof view.id === 'string')
+      items.filter((view) => typeof view.id === 'string'),
+      views.totalCount
     );
   }, [views, skipQueries]);
 
@@ -83,7 +84,8 @@ const useViewAssignment = ({
     const items: MesheryViewWithLocation[] = viewsOfWorkspace.views;
     assigned.replace(
       viewsOfWorkspacePage,
-      items.filter((view) => typeof view.id === 'string')
+      items.filter((view) => typeof view.id === 'string'),
+      viewsOfWorkspace.totalCount
     );
   }, [viewsOfWorkspace, skipQueries]);
 
@@ -106,6 +108,8 @@ const useViewAssignment = ({
     isActivityOccurred,
     data: available.items,
     workspaceData: assigned.items,
+    availableTotalCount: available.totalCount,
+    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageview,
     handleAssignedPage: handleAssignedPageview
   };

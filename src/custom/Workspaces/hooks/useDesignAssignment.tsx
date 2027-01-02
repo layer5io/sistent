@@ -69,12 +69,16 @@ const useDesignAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;
-    available.replace(designsPage, designs.designs);
+    available.replace(designsPage, designs.designs, designs.totalCount);
   }, [designs, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !designsOfWorkspace?.designs) return;
-    assigned.replace(designsOfWorkspacePage, designsOfWorkspace.designs);
+    assigned.replace(
+      designsOfWorkspacePage,
+      designsOfWorkspace.designs,
+      designsOfWorkspace.totalCount
+    );
   }, [designsOfWorkspace, skipQueries]);
 
   const handleAssignablePageDesign = (): void => {
@@ -96,6 +100,8 @@ const useDesignAssignment = ({
     isActivityOccurred,
     data: available.items,
     workspaceData: assigned.items,
+    availableTotalCount: available.totalCount,
+    assignedTotalCount: assigned.totalCount,
     handleAssignablePage: handleAssignablePageDesign,
     handleAssignedPage: handleAssignedPageDesign
   };

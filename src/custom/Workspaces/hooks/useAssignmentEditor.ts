@@ -10,9 +10,12 @@ export function currentAssignmentData<R extends { data?: unknown; currentData?: 
 // A cached result and its refresh are two versions of the same page, not two pages.
 export function useAssignmentPages<T>() {
   const [pages, setPages] = useState<T[][]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const items = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
 
-  const replace = (page: number, rows: T[]) => {
+  // The editor skips queries during a save and after a failure, but still needs both totals.
+  const replace = (page: number, rows: T[], total: number | string) => {
+    setTotalCount(Number(total));
     setPages((previous) => {
       if (previous[page] === rows) return previous;
       const next = previous.slice();
@@ -21,7 +24,12 @@ export function useAssignmentPages<T>() {
     });
   };
 
-  return { items, replace, clear: () => setPages([]) };
+  const clear = () => {
+    setPages([]);
+    setTotalCount(0);
+  };
+
+  return { items, totalCount, replace, clear };
 }
 
 interface AssignmentEditorOptions<T> {
