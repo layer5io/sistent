@@ -96,8 +96,9 @@ export function useAssignmentResult<
     !query.error &&
     (query.status === undefined || query.status === 'fulfilled') &&
     (restartedAt === undefined || fresh) &&
-    query.fulfilledTimeStamp !== undefined &&
-    query.fulfilledTimeStamp > (replacement?.fulfilledTimeStamp ?? 0);
+    (query.fulfilledTimeStamp === undefined
+      ? dataOnlyFresh && deliveredAfterWait
+      : query.fulfilledTimeStamp > (replacement?.fulfilledTimeStamp ?? 0));
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
     if (

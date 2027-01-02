@@ -560,6 +560,38 @@ it.each([true, false])(
   }
 );
 
+it('resolves an undo when a withheld page arrives after its retry rejected', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 1 };
+  const confirmed = { teams: [existing, available], totalCount: 2 };
+  let phase = 'failed';
+  const refetch = jest.fn().mockRejectedValue(Error('read failed'));
+  const { assign, unassign, refresh } = renderAssignment('team', left.teams, (args, options) => {
+    if (!options.refetchOnMountOrArgChange) return { data: args.filter ? left : right };
+    if (args.filter) return {};
+    if (phase === 'failed') return { error: { status: 503 }, refetch };
+    return { data: phase === 'delivered' ? confirmed : undefined, refetch };
+  });
+  assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('button', { name: 'Retry loading' });
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  phase = 'waiting';
+  refresh();
+  expect(button('Save').disabled).toBe(true);
+  phase = 'delivered';
+  refresh();
+  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  expect(button('Save').disabled).toBe(false);
+  unassign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await expectClosed();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
+});
+
 it('accepts a post-save reversal and reconciles only a complete fresh assigned list', async () => {
   const other = { id: 'other', name: 'Other available' };
   const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Assigned ${i}` }));
