@@ -81,19 +81,39 @@ export function useAssignmentResult<
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
-  const [replacement, setReplacement] = useState<PromiseLike<unknown>>();
+  const readKey = skip ? undefined : JSON.stringify([args, restartedAt]);
+  const [replacement, setReplacement] = useState<{
+    key: typeof readKey;
+    read: PromiseLike<unknown> | 'rejected';
+  }>();
+  const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
+  const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
-    if (skip) setReplacement(undefined);
-  }, [skip]);
+    if (
+      replacement &&
+      (replacement.key !== readKey || (replacement.read === 'rejected' && query.isFetching))
+    ) {
+      setReplacement(undefined);
+    }
+  }, [replacement, readKey, query.isFetching]);
   const refetch =
     query.refetch &&
     ((prefix = false) => {
       if (prefix && (trackedFresh || (dataOnlyFresh && deliveredAfterWait))) return;
       const read = query.refetch!() as PromiseLike<unknown> | undefined;
-      if (typeof read?.then !== 'function') return;
-      setReplacement(read);
-      const settled = () => setReplacement((current) => (current === read ? undefined : current));
-      read.then(settled, settled);
+      if (typeof read?.then !== 'function') {
+        if (replacement) setReplacement(undefined);
+        return;
+      }
+      const pending = { key: readKey, read };
+      setReplacement(pending);
+      read.then(
+        () => setReplacement((current) => (current === pending ? undefined : current)),
+        () =>
+          setReplacement((current) =>
+            current === pending ? { key: readKey, read: 'rejected' } : current
+          )
+      );
       return read;
     });
   const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
@@ -122,10 +142,11 @@ export function useAssignmentResult<
     restartedAt,
     currentRequest
   ]);
-  const failed = query.status === 'rejected' || query.isError || !!query.error;
+  const failed =
+    activeRead === 'rejected' || query.status === 'rejected' || query.isError || !!query.error;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
-  const retry = active && failed && !replacement ? refetch : undefined;
+  const retry = active && failed && !replacing ? refetch : undefined;
   const shortList = items.length < pageSize;
   const page = args.page;
   const retriedPages = useRef(new Map<number, number | undefined>());
@@ -150,7 +171,7 @@ export function useAssignmentResult<
     fresh,
     retry,
     refetch,
-    replacing: !!replacement
+    replacing
   };
 }
 

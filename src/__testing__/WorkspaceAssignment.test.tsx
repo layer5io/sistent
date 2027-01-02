@@ -726,6 +726,31 @@ it('retries an initial error-only read once before manual recovery', async () =>
   expect(unassign).not.toHaveBeenCalled();
 });
 
+it('recovers a rejected prefix refetch when the host keeps its cached data', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const missing = { id: 'missing', name: 'Missing team' };
+  let right = { teams: [existing, existing], totalCount: 2 };
+  const refetch = jest
+    .fn()
+    .mockRejectedValueOnce(Error('prefix read failed'))
+    .mockRejectedValueOnce(Error('automatic retry failed'))
+    .mockImplementationOnce(async () => {
+      right = { teams: [existing, missing], totalCount: 2 };
+    });
+  const { assign, unassign } = renderAssignment('team', [available], (args) =>
+    args.filter ? { data: left } : { data: right, refetch }
+  );
+  await screen.findByRole('button', { name: 'Retry loading' });
+  expect(refetch).toHaveBeenCalledTimes(2);
+  await act(async () => click('Retry loading'));
+  expect(assigned().getByText(missing.name)).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(3);
+  expect(assign).not.toHaveBeenCalled();
+  expect(unassign).not.toHaveBeenCalled();
+});
+
 it('keeps bulk transfer disabled when a changed tail total is delivered again', () => {
   const rows = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
   const prefix = rows.slice(0, 25);
