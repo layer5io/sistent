@@ -706,12 +706,13 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
   ];
   const right = { teams: [existing], totalCount: 1 };
   let status = 'fulfilled';
+  let tailStatus = 'rejected';
   const refetch = jest.fn(() => {
     status = 'pending';
   });
   const { assign, refresh } = renderAssignment('team', rows, (args) => ({
     originalArgs: args,
-    status: args.filter ? status : 'fulfilled',
+    status: args.filter ? (args.page === 0 ? status : tailStatus) : 'fulfilled',
     startedTimeStamp: Date.now() + 1000,
     requestId: String(args.page),
     currentData: args.filter ? pages[args.page] : right,
@@ -740,7 +741,14 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
 
   status = 'fulfilled';
   refresh();
+  expect(refetch).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText('Last team')).toBeNull();
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(3);
+  tailStatus = 'fulfilled';
+  refresh();
   expect(screen.getByText('Last team')).toBeTruthy();
+  expect(assign).toHaveBeenCalledTimes(24);
   expect(assigned().getByText(available.name)).toBeTruthy();
   expect(button('Save').disabled).toBe(false);
 });

@@ -98,24 +98,28 @@ export function useAssignmentResult<
   const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
   const refreshing =
     matches && ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && waiting));
-  const shortFirstPage = args.page === 0 && items.length < pageSize;
-  const retriedAt = useRef<number | undefined>(undefined);
+  const shortList = items.length < pageSize;
+  const page = args.page;
+  const retriedPages = useRef(new Map<number, number>());
   useEffect(() => {
     retryPage.current =
       tracked && matches && query.status === 'rejected' && !query.isFetching
         ? query.refetch
         : undefined;
     if (
-      shortFirstPage &&
+      shortList &&
+      typeof page === 'number' &&
+      restartedAt !== undefined &&
       retryPage.current &&
-      retriedAt.current !== restartedAt &&
-      query.startedTimeStamp! >= restartedAt!
+      retriedPages.current.get(page) !== restartedAt &&
+      query.startedTimeStamp! >= restartedAt
     ) {
-      retriedAt.current = restartedAt;
+      retriedPages.current.set(page, restartedAt);
       retryPage.current();
     }
   }, [
-    shortFirstPage,
+    shortList,
+    page,
     restartedAt,
     query.startedTimeStamp,
     retryPage,
