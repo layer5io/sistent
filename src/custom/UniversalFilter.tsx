@@ -27,6 +27,20 @@ const normalizeFilters = (filters?: Record<string, string> | null): Record<strin
     return acc;
   }, {});
 
+const resolveSelectValue = (
+  rawValue: string | undefined,
+  options: FilterColumn['options'],
+  showAllOption: boolean
+): string | undefined => {
+  const candidate = rawValue ?? 'All';
+  const isValidValue =
+    options.some((option) => option.value === candidate) || (candidate === 'All' && showAllOption);
+  if (isValidValue) {
+    return candidate;
+  }
+  return options[0]?.value ?? (showAllOption ? 'All' : undefined);
+};
+
 export interface DateRange {
   startDate: Date;
   endDate: Date;
@@ -112,8 +126,22 @@ function UniversalFilter({
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const activeFilterCount = Object.values(selectedFilters).filter(
-    (value) => value && value !== 'All'
+  const activeFilterCount = Object.entries(selectedFilters ?? {}).filter(
+    ([filterColumn, value]) => {
+      const configuredOptions =
+        filters != null && Object.prototype.hasOwnProperty.call(filters, filterColumn)
+          ? filters[filterColumn]?.options
+          : undefined;
+      if (value === '') {
+        return Boolean(configuredOptions?.some((option) => option.value === ''));
+      }
+      if (value === 'All') {
+        return (
+          !showAllOption && Boolean(configuredOptions?.some((option) => option.value === 'All'))
+        );
+      }
+      return Boolean(value);
+    }
   ).length;
 
   // Track the serialized value rather than the object reference so a parent that
@@ -169,7 +197,19 @@ function UniversalFilter({
   };
 
   const handleApplyOnClick = () => {
-    const appliedFilters = { ...draftFilters };
+    const appliedFilters: Record<string, string> = { ...draftFilters };
+    for (const filterColumn of Object.keys(filters)) {
+      const resolvedValue = resolveSelectValue(
+        draftFilters[filterColumn],
+        filters[filterColumn].options,
+        showAllOption
+      );
+      if (resolvedValue !== undefined) {
+        appliedFilters[filterColumn] = resolvedValue;
+      } else {
+        delete appliedFilters[filterColumn];
+      }
+    }
     setSelectedFilters(appliedFilters);
     handleClose();
     handleApplyFilter(appliedFilters);
@@ -185,14 +225,13 @@ function UniversalFilter({
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       {Object.keys(filters).map((filterColumn) => {
         const options = filters[filterColumn].options;
-        const draftValue = draftFilters[filterColumn] ?? 'All';
-        // When the "All" option is hidden, fall back to the first available option
-        // instead of "All" so the Select never holds an out-of-range value.
-        const isValidValue =
-          draftValue === 'All'
-            ? showAllOption
-            : options.some((option) => option.value === draftValue);
-        const selectValue = isValidValue ? draftValue : (options[0]?.value ?? 'All');
+        // When the "All" option is hidden or a stored value is stale, fall back to the
+        // first available option so the Select and Apply stay in sync.
+        const selectValue = resolveSelectValue(
+          draftFilters[filterColumn],
+          options,
+          showAllOption
+        );
         return (
           <div
             key={filterColumn}
@@ -208,7 +247,7 @@ function UniversalFilter({
             <Select
               data-testid={`${testId}-select-${filterColumn}`}
               key={filterColumn}
-              value={selectValue}
+              value={selectValue ?? ''}
               variant={variant}
               onChange={(e: SelectChangeEvent<unknown>) =>
                 handleFilterChange(e as React.ChangeEvent<{ value: string }>, filterColumn)
