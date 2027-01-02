@@ -54,7 +54,12 @@ const useViewAssignment = ({
     data: views,
     fresh: viewsFresh,
     refreshing: availableRefreshing
-  } = useAssignmentResult(viewsQuery, viewsArgs, skip ? undefined : available.restartedAt);
+  } = useAssignmentResult(
+    viewsQuery,
+    viewsArgs,
+    available.retryPage,
+    skip ? undefined : available.restartedAt
+  );
 
   const viewsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -72,6 +77,7 @@ const useViewAssignment = ({
   } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
+    assigned.retryPage,
     skip ? undefined : assigned.restartedAt
   );
 

@@ -48,7 +48,12 @@ const useTeamAssignment = ({
     data: teams,
     fresh: teamsFresh,
     refreshing: availableRefreshing
-  } = useAssignmentResult(teamsQuery, teamsArgs, skip ? undefined : available.restartedAt);
+  } = useAssignmentResult(
+    teamsQuery,
+    teamsArgs,
+    available.retryPage,
+    skip ? undefined : available.restartedAt
+  );
 
   const teamsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -66,6 +71,7 @@ const useTeamAssignment = ({
   } = useAssignmentResult(
     teamsOfWorkspaceQuery,
     teamsOfWorkspaceArgs,
+    assigned.retryPage,
     skip ? undefined : assigned.restartedAt
   );
 

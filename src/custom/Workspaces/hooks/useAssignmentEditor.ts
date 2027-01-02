@@ -4,6 +4,8 @@ import type { AssignmentSaveStatus } from '../types';
 export function useAssignmentResult<
   R extends {
     status?: string;
+    isError?: boolean;
+    error?: unknown;
     requestId?: string;
     refetch?: () => unknown;
     startedTimeStamp?: number;
@@ -12,7 +14,12 @@ export function useAssignmentResult<
     isFetching?: boolean;
     originalArgs?: Record<string, unknown>;
   }
->(query: R, args: Record<string, unknown>, restartedAt?: number) {
+>(
+  query: R,
+  args: Record<string, unknown>,
+  retryPage: React.RefObject<(() => unknown) | undefined>,
+  restartedAt?: number
+) {
   const matches =
     !query.originalArgs ||
     Object.keys({ ...args, ...query.originalArgs }).every(
@@ -42,7 +49,12 @@ export function useAssignmentResult<
       (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
   const result = 'currentData' in query ? query.currentData : query.data;
   const dataOnlyKey =
-    restartedAt !== undefined && !query.status && !query.originalArgs && !query.requestId
+    restartedAt !== undefined &&
+    !query.error &&
+    !query.isError &&
+    !query.status &&
+    !query.originalArgs &&
+    !query.requestId
       ? JSON.stringify([restartedAt, args])
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
@@ -81,8 +93,13 @@ export function useAssignmentResult<
   ]);
   const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
   const refreshing =
-    matches &&
-    ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && !!query.isFetching));
+    matches && ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && waiting));
+  useEffect(() => {
+    retryPage.current =
+      tracked && matches && query.status === 'rejected' && !query.isFetching
+        ? query.refetch
+        : undefined;
+  }, [retryPage, tracked, matches, query.status, query.isFetching, query.refetch]);
   return { data: data as R['data'] | R['currentData'] | undefined, fresh, refreshing };
 }
 
@@ -159,7 +176,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     });
   };
 
+  const retryPage = useRef<(() => unknown) | undefined>(undefined);
   const loadNext = () => {
+    if (retryPage.current) {
+      retryPage.current();
+      return;
+    }
     setState((current) =>
       current.pages[current.page] &&
       Number.isFinite(current.totalCount) &&
@@ -188,6 +210,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     items,
     restartedAt: restartedAt.current,
     refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
+    retryPage,
     unloadedCount: totalCount - rawItems.length,
     replace,
     clear,
@@ -314,7 +337,6 @@ export default function useAssignmentEditor<T extends { id?: string }>({
         const present = ids.has(id);
         if (!present && !complete) continue;
         const isAssigned = present ? assignedSide : !assignedSide;
-        if (move.attempted !== isAssigned) continue;
         if (next === previous) next = new Map(previous);
         next.set(id, { ...move, saved: isAssigned, attempted: undefined });
       }

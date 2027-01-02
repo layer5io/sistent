@@ -402,9 +402,9 @@ it('reloads the first assigned page when a rejected removal shifted the second p
   let refreshed = false;
   const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => ({
     originalArgs: args,
-    requestId: refreshed ? 'fresh' : 'cached',
+    requestId: refreshed && !args.filter ? 'fresh' : 'cached',
     status: 'fulfilled',
-    startedTimeStamp: refreshed ? Date.now() + 1000 : 1,
+    startedTimeStamp: refreshed && !args.filter ? Date.now() + 1000 : 1,
     currentData: args.filter ? left : right[args.page]
   }));
   fireEvent.click(assigned().getByText(available.name));
@@ -496,10 +496,52 @@ it('recovers a reused RTK request and preserves an undo after a lost response', 
   expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
 });
 
+it.each([true, false])(
+  'resolves an undo from a withheld available page (committed: %s)',
+  async (committed) => {
+    const other = { id: 'other', name: 'Other team' };
+    const left = { teams: [available, other], totalCount: 2 };
+    const right = { teams: [existing], totalCount: 1 };
+    const after = committed ? { teams: [other], totalCount: 1 } : left;
+    let delivered = false;
+    const { assign, unassign, refresh } = renderAssignment('team', left.teams, (args, options) => {
+      if (!options.refetchOnMountOrArgChange) return { data: args.filter ? left : right };
+      return { data: delivered && args.filter ? after : undefined };
+    });
+    assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+    click('Save');
+    await screen.findByRole('alert');
+    fireEvent.click(assigned().getByText(available.name));
+    click('move selected left');
+    fireEvent.click(screen.getByText(other.name));
+    click('move selected right');
+    expect(button('Save').disabled).toBe(true);
+    delivered = true;
+    refresh();
+    expect(button('Save').disabled).toBe(false);
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await expectClosed();
+    expect(assign.mock.calls).toEqual([
+      [{ workspaceId, teamId: available.id }],
+      [{ workspaceId, teamId: other.id }]
+    ]);
+    expect(unassign.mock.calls).toEqual(committed ? [[{ workspaceId, teamId: available.id }]] : []);
+  }
+);
+
 it('accepts a post-save reversal and reconciles only a complete fresh assigned list', async () => {
   const other = { id: 'other', name: 'Other available' };
   const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Assigned ${i}` }));
-  const left = { teams: [available, other], totalCount: 2 };
+  const left = {
+    teams: [
+      available,
+      other,
+      ...Array.from({ length: 23 }, (_, i) => ({ id: `available-${i}`, name: `Available ${i}` }))
+    ],
+    totalCount: 26
+  };
   const before = { teams: [existing, ...rows.slice(0, 24)], totalCount: 26 };
   const after = [
     { teams: rows, totalCount: 26 },
@@ -585,20 +627,33 @@ it('continues scrolling when a failed save refresh reuses the visible page', asy
     { teams: [{ id: 'last', name: 'Last team' }], totalCount: 26 }
   ];
   const right = { teams: [existing], totalCount: 1 };
-  let refreshing = false;
-  const { assign, refresh } = renderAssignment('team', rows, ({ filter, page }) => ({
-    currentData: filter ? pages[page] : right,
-    isFetching: !!filter && refreshing
+  let status = 'fulfilled';
+  const refetch = jest.fn(() => {
+    status = 'pending';
+  });
+  const { assign, refresh } = renderAssignment('team', rows, (args) => ({
+    originalArgs: args,
+    status: args.filter ? status : 'fulfilled',
+    startedTimeStamp: Date.now() + 1000,
+    requestId: String(args.page),
+    currentData: args.filter ? pages[args.page] : right,
+    refetch
   }));
   assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
-  refreshing = true;
+  status = 'pending';
   click('Save');
   await screen.findByRole('alert');
   visibleSentinels.add(document.getElementById('leftList')!);
   scrollToEnd('left');
+  status = 'rejected';
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(0);
+  scrollToEnd('left');
+  expect(refetch).toHaveBeenCalledTimes(1);
+  refresh();
   expect(screen.queryByText('Last team')).toBeNull();
 
-  refreshing = false;
+  status = 'fulfilled';
   refresh();
   expect(screen.getByText('Last team')).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();

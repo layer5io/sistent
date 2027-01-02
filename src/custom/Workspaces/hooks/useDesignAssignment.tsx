@@ -50,7 +50,12 @@ const useDesignAssignment = ({
     data: designs,
     fresh: designsFresh,
     refreshing: availableRefreshing
-  } = useAssignmentResult(designsQuery, designsArgs, skip ? undefined : available.restartedAt);
+  } = useAssignmentResult(
+    designsQuery,
+    designsArgs,
+    available.retryPage,
+    skip ? undefined : available.restartedAt
+  );
 
   const designsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -68,6 +73,7 @@ const useDesignAssignment = ({
   } = useAssignmentResult(
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
+    assigned.retryPage,
     skip ? undefined : assigned.restartedAt
   );
 
