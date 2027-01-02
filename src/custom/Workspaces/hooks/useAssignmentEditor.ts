@@ -420,7 +420,7 @@ function applyMoves<T extends { id?: string }>(
   const rows = items.filter((item) => {
     const move = item.id === undefined ? undefined : moves.get(item.id);
     if (!move) return true;
-    if (move.attempted === undefined && move.saved !== assigned) stale = true;
+    if (move.saved !== assigned) stale = true;
     return false;
   });
   for (const move of moves.values()) {

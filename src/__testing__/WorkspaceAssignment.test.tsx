@@ -796,11 +796,15 @@ it('keeps bulk moves disabled when the opposite list confirms a lost write befor
   const prefix = { teams: [existing, ...rows.slice(0, 24)], totalCount: 26 };
   const right = { teams: [existing], totalCount: 1 };
   const applied = { teams: [available], totalCount: 1 };
+  let freshPrefix = true;
   let tail = { teams: [available], totalCount: 26 };
   const { assign, unassign, refresh } = renderAssignment('team', [available], (args, options) => {
     if (!options.refetchOnMountOrArgChange) return { data: args.filter ? initial : right };
     if (args.filter && args.page) return { data: tail, fulfilledTimeStamp: 1 };
-    return { data: args.filter ? prefix : applied, fulfilledTimeStamp: Date.now() + 1000 };
+    return {
+      data: args.filter ? prefix : applied,
+      fulfilledTimeStamp: freshPrefix ? Date.now() + 1000 : 1
+    };
   });
   fireEvent.click(assigned().getByText(existing.name));
   click('move selected left');
@@ -812,6 +816,17 @@ it('keeps bulk moves disabled when the opposite list confirms a lost write befor
   scrollToEnd('left');
   expect(assigned().getByText(available.name)).toBeTruthy();
   expect(button('Save').disabled).toBe(true);
+  expect(button('move all right').disabled).toBe(true);
+  freshPrefix = false;
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  await act(async () => {
+    click('Save');
+  });
+  expect(unassign).toHaveBeenLastCalledWith({ workspaceId, teamId: available.id });
+  scrollToEnd('left');
+  expect(button('Save').disabled).toBe(false);
   expect(button('move all right').disabled).toBe(true);
   tail = { teams: [rows[24]], totalCount: 26 };
   refresh();
