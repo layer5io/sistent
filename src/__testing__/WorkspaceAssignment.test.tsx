@@ -761,6 +761,33 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
+it('refetches a stale first page once and resumes paging after a mixed save', async () => {
+  const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  let prefix = { teams: [available, ...rows.slice(1, 25)], totalCount: 26 };
+  const tail = { teams: [rows[25]], totalCount: 26 };
+  const right = { teams: [existing], totalCount: 1 };
+  const read = Promise.withResolvers<void>();
+  const refetch = jest.fn(() => read.promise);
+  const { assign, unassign } = renderAssignment('team', [available], (args) => ({
+    data: args.filter ? (args.page ? tail : prefix) : right,
+    refetch: args.filter ? refetch : undefined
+  }));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject(Error('failed')) });
+  await act(async () => click('Save'));
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(button('move all right').disabled).toBe(true);
+  prefix = { teams: rows.slice(0, 25), totalCount: 26 };
+  await act(async () => read.resolve());
+  scrollToEnd('left');
+  expect(screen.getByText('Team 25')).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all right').disabled).toBe(false);
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
 it('retains a confirmed move when a fresh prefix does not cover the stale tail', async () => {
   const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
   const prefix = { teams: rows, totalCount: 26 };

@@ -270,11 +270,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       loaded > count;
     // An unstable server order may repeat a boundary row even after a fresh prefix.
     // Rebuild once, then continue with unique rows without inferring absence.
-    if (
-      (stale || conflict) &&
-      rebuilt.current === 'unused' &&
-      (page > 0 || (conflict && refetch))
-    ) {
+    if ((stale || conflict) && rebuilt.current === 'unused' && (page > 0 || refetch)) {
       rebuilt.current = page > 0 ? 'prefix' : 'spent';
       if (page > 0) {
         if (fresh) confirm(false);
