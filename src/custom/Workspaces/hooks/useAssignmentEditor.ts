@@ -84,18 +84,31 @@ export function useAssignmentResult<
   const readKey = skip ? undefined : JSON.stringify([args, restartedAt]);
   const [replacement, setReplacement] = useState<{
     key: typeof readKey;
+    fulfilledTimeStamp?: number;
     read: PromiseLike<unknown> | 'rejected';
   }>();
   const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
+  const newerDelivery =
+    activeRead === 'rejected' &&
+    matches &&
+    !waiting &&
+    !query.isError &&
+    !query.error &&
+    (query.status === undefined || query.status === 'fulfilled') &&
+    (restartedAt === undefined || fresh) &&
+    query.fulfilledTimeStamp !== undefined &&
+    query.fulfilledTimeStamp > (replacement?.fulfilledTimeStamp ?? 0);
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
     if (
       replacement &&
-      (replacement.key !== readKey || (replacement.read === 'rejected' && query.isFetching))
+      (replacement.key !== readKey ||
+        newerDelivery ||
+        (replacement.read === 'rejected' && query.isFetching))
     ) {
       setReplacement(undefined);
     }
-  }, [replacement, readKey, query.isFetching]);
+  }, [replacement, readKey, query.isFetching, newerDelivery]);
   const refetch =
     query.refetch &&
     ((prefix = false) => {
@@ -105,13 +118,13 @@ export function useAssignmentResult<
         if (replacement) setReplacement(undefined);
         return;
       }
-      const pending = { key: readKey, read };
+      const pending = { key: readKey, read, fulfilledTimeStamp: query.fulfilledTimeStamp };
       setReplacement(pending);
       read.then(
         () => setReplacement((current) => (current === pending ? undefined : current)),
         () =>
           setReplacement((current) =>
-            current === pending ? { key: readKey, read: 'rejected' } : current
+            current === pending ? { ...pending, read: 'rejected' } : current
           )
       );
       return read;
@@ -143,7 +156,10 @@ export function useAssignmentResult<
     currentRequest
   ]);
   const failed =
-    activeRead === 'rejected' || query.status === 'rejected' || query.isError || !!query.error;
+    (activeRead === 'rejected' && !newerDelivery) ||
+    query.status === 'rejected' ||
+    query.isError ||
+    !!query.error;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
   const retry = active && failed && !replacing ? refetch : undefined;

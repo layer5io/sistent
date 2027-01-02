@@ -434,6 +434,32 @@ it('reloads the first assigned page when a rejected removal shifted the second p
   expect(assign).not.toHaveBeenCalled();
 });
 
+it('reuses the assigned RTK page when reopening before Save', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const queryFn = jest.fn(async () => ({ data: { teams: [existing], totalCount: 1 } }));
+  const api = createApi({
+    baseQuery: fakeBaseQuery(),
+    endpoints: (build) => ({
+      teams: build.query<typeof left, { page: number; filter?: string }>({ queryFn })
+    })
+  });
+  renderAssignment(
+    'team',
+    [available],
+    (args, options) => {
+      const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
+      return args.filter ? { data: left } : result;
+    },
+    ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
+  );
+  await screen.findByText(existing.name);
+  click('Cancel');
+  await expectClosed();
+  click('Open');
+  await screen.findByText(existing.name);
+  expect(queryFn).toHaveBeenCalledTimes(1);
+});
+
 it('recovers a reused RTK request and preserves an undo after a lost response', async () => {
   const cached = Promise.withResolvers<void>();
   const current = Promise.withResolvers<void>();
@@ -458,19 +484,20 @@ it('recovers a reused RTK request and preserves an undo after a lost response', 
   });
   const other = { id: 'other', name: 'Other team' };
   const left = { teams: [available, other], totalCount: 2 };
+  let beforeSave = true;
   const { assign, unassign } = renderAssignment(
     'team',
     [available],
     (args, options) => {
       const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
-      if (!options.skip && !options.refetchOnMountOrArgChange)
-        expect(options.refetchOnMountOrArgChange).toBeUndefined();
+      if (!options.skip && beforeSave) expect(options.refetchOnMountOrArgChange).toBeUndefined();
       return args.filter ? { data: left } : result;
     },
     ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
   );
   expect(queryFn).toHaveBeenCalledTimes(1);
   assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  beforeSave = false;
   click('Save');
   await screen.findByRole('alert');
   fireEvent.click(assigned().getByText(available.name));
@@ -747,6 +774,28 @@ it('recovers a rejected prefix refetch when the host keeps its cached data', asy
   expect(assigned().getByText(available.name)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
   expect(refetch).toHaveBeenCalledTimes(3);
+  expect(assign).not.toHaveBeenCalled();
+  expect(unassign).not.toHaveBeenCalled();
+});
+
+it('accepts a newer timestamp after a rejected read while keeping cached data retryable', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const missing = { id: 'missing', name: 'Recovered team' };
+  let right = { teams: [existing, existing], totalCount: 2 };
+  let fulfilledTimeStamp = Date.now();
+  const refetch = jest.fn().mockRejectedValue(Error('read failed'));
+  const { refresh, assign, unassign } = renderAssignment('team', [available], (args) =>
+    args.filter ? { data: left } : { data: right, refetch, fulfilledTimeStamp }
+  );
+  await screen.findByRole('button', { name: 'Retry loading' });
+  right = { teams: [existing, missing], totalCount: 2 };
+  refresh();
+  expect(assigned().queryByText(missing.name)).toBeNull();
+  fulfilledTimeStamp++;
+  refresh();
+  expect(assigned().getByText(missing.name)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(2);
   expect(assign).not.toHaveBeenCalled();
   expect(unassign).not.toHaveBeenCalled();
 });
