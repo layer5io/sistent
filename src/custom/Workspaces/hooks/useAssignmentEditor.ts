@@ -75,14 +75,16 @@ export function useAssignmentResult<
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
   const deliveredAfterWait = dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
+  const deliveredAfter = (cutoff: number) =>
+    query.fulfilledTimeStamp === undefined
+      ? deliveredAfterWait
+      : query.fulfilledTimeStamp > cutoff ||
+        (query.fulfilledTimeStamp === cutoff && deliveredAfterWait);
   const dataOnlyFresh =
     restartedAt !== undefined &&
     !waiting &&
     dataOnlyKey !== undefined &&
-    (query.fulfilledTimeStamp !== undefined
-      ? query.fulfilledTimeStamp > restartedAt ||
-        (query.fulfilledTimeStamp === restartedAt && deliveredAfterWait)
-      : deliveredAfterWait);
+    deliveredAfter(restartedAt);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
@@ -101,9 +103,7 @@ export function useAssignmentResult<
     !query.error &&
     (query.status === undefined || query.status === 'fulfilled') &&
     (restartedAt === undefined || fresh) &&
-    (query.fulfilledTimeStamp === undefined
-      ? deliveredAfterWait
-      : query.fulfilledTimeStamp > (replacement?.fulfilledTimeStamp ?? 0));
+    deliveredAfter(replacement?.fulfilledTimeStamp ?? 0);
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
     if (
