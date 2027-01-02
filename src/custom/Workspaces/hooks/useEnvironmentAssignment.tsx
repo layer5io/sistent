@@ -56,7 +56,8 @@ const useEnvironmentAssignment = ({
   const {
     data: environments,
     fresh: environmentsFresh,
-    retry: retryAvailable
+    retry: retryAvailable,
+    refetch: refetchAvailable
   } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
@@ -80,7 +81,8 @@ const useEnvironmentAssignment = ({
   const {
     data: environmentsOfWorkspace,
     fresh: environmentsOfWorkspaceFresh,
-    retry: retryAssigned
+    retry: retryAssigned,
+    refetch: refetchAssigned
   } = useAssignmentResult(
     environmentsOfWorkspaceQuery,
     environmentsOfWorkspaceArgs,
@@ -90,24 +92,26 @@ const useEnvironmentAssignment = ({
   );
 
   useEffect(() => {
-    if (skip || !environments?.environments) return;
+    if (skip) return;
+    if (!environments?.environments) return available.waitForPrefix();
     available.replace(
       environments.environments,
       environments.totalCount,
       environmentsFresh,
       reconcileAvailable,
-      environmentsQuery.refetch
+      refetchAvailable
     );
   }, [environments, environmentsFresh, skip]);
 
   useEffect(() => {
-    if (skip || !environmentsOfWorkspace?.environments) return;
+    if (skip) return;
+    if (!environmentsOfWorkspace?.environments) return assigned.waitForPrefix();
     assigned.replace(
       environmentsOfWorkspace.environments,
       environmentsOfWorkspace.totalCount,
       environmentsOfWorkspaceFresh,
       reconcileAssigned,
-      environmentsOfWorkspaceQuery.refetch
+      refetchAssigned
     );
   }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
 

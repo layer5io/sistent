@@ -54,7 +54,8 @@ const useTeamAssignment = ({
   const {
     data: teams,
     fresh: teamsFresh,
-    retry: retryAvailable
+    retry: retryAvailable,
+    refetch: refetchAvailable
   } = useAssignmentResult(teamsQuery, teamsArgs, availablePage, skip, available.restartedAt);
 
   const teamsOfWorkspaceArgs = withDefaultPageArgs({
@@ -69,7 +70,8 @@ const useTeamAssignment = ({
   const {
     data: teamsOfWorkspace,
     fresh: teamsOfWorkspaceFresh,
-    retry: retryAssigned
+    retry: retryAssigned,
+    refetch: refetchAssigned
   } = useAssignmentResult(
     teamsOfWorkspaceQuery,
     teamsOfWorkspaceArgs,
@@ -79,24 +81,26 @@ const useTeamAssignment = ({
   );
 
   useEffect(() => {
-    if (skip || !teams?.teams) return;
+    if (skip) return;
+    if (!teams?.teams) return available.waitForPrefix();
     available.replace(
       teams.teams,
       teams.totalCount,
       teamsFresh,
       reconcileAvailable,
-      teamsQuery.refetch
+      refetchAvailable
     );
   }, [teams, teamsFresh, skip]);
 
   useEffect(() => {
-    if (skip || !teamsOfWorkspace?.teams) return;
+    if (skip) return;
+    if (!teamsOfWorkspace?.teams) return assigned.waitForPrefix();
     assigned.replace(
       teamsOfWorkspace.teams,
       teamsOfWorkspace.totalCount,
       teamsOfWorkspaceFresh,
       reconcileAssigned,
-      teamsOfWorkspaceQuery.refetch
+      refetchAssigned
     );
   }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skip]);
 

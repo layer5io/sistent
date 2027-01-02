@@ -60,7 +60,8 @@ const useViewAssignment = ({
   const {
     data: views,
     fresh: viewsFresh,
-    retry: retryAvailable
+    retry: retryAvailable,
+    refetch: refetchAvailable
   } = useAssignmentResult(viewsQuery, viewsArgs, availablePage, skip, available.restartedAt);
 
   const viewsOfWorkspaceArgs = withDefaultPageArgs({
@@ -75,7 +76,8 @@ const useViewAssignment = ({
   const {
     data: viewsOfWorkspace,
     fresh: viewsOfWorkspaceFresh,
-    retry: retryAssigned
+    retry: retryAssigned,
+    refetch: refetchAssigned
   } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
@@ -85,24 +87,26 @@ const useViewAssignment = ({
   );
 
   useEffect(() => {
-    if (skip || !views?.views) return;
+    if (skip) return;
+    if (!views?.views) return available.waitForPrefix();
     available.replace(
       views.views,
       views.totalCount,
       viewsFresh,
       reconcileAvailable,
-      viewsQuery.refetch
+      refetchAvailable
     );
   }, [views, viewsFresh, skip]);
 
   useEffect(() => {
-    if (skip || !viewsOfWorkspace?.views) return;
+    if (skip) return;
+    if (!viewsOfWorkspace?.views) return assigned.waitForPrefix();
     assigned.replace(
       viewsOfWorkspace.views,
       viewsOfWorkspace.totalCount,
       viewsOfWorkspaceFresh,
       reconcileAssigned,
-      viewsOfWorkspaceQuery.refetch
+      refetchAssigned
     );
   }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skip]);
 

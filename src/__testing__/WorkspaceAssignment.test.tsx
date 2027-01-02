@@ -767,20 +767,28 @@ it('resolves an undo from fresh presence on an overlapping tail before rebuildin
   ]);
 });
 
-it('refetches a conflicting first page and displays the missing row', () => {
+it('keeps page zero selected until its replacement arrives, then loads the tail', async () => {
   const left = { teams: [available], totalCount: 1 };
-  const missing = { id: 'missing', name: 'Missing team' };
-  const duplicate = { teams: [existing, existing], totalCount: 2 };
-  const corrected = { teams: [existing, missing], totalCount: 2 };
-  const refetch = jest.fn();
-  const { refresh } = renderAssignment('team', [available], (args) =>
-    args.filter
-      ? { data: left }
-      : { data: refetch.mock.calls.length ? corrected : duplicate, refetch }
+  const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const duplicate = { teams: [...rows.slice(0, 24), rows[0]], totalCount: 26 };
+  const corrected = { teams: rows.slice(0, 25), totalCount: 26 };
+  const tail = { teams: rows.slice(25), totalCount: 26 };
+  const replacement = Promise.withResolvers<void>();
+  let prefix = duplicate;
+  const refetch = jest.fn(() => replacement.promise);
+  renderAssignment('team', [available], (args) =>
+    args.filter ? { data: left } : { data: args.page ? tail : prefix, refetch }
   );
-  refresh();
+  scrollToEnd('right');
+  expect(screen.queryByText('Team 25')).toBeNull();
+  await act(async () => {
+    prefix = corrected;
+    replacement.resolve();
+  });
+  expect(assigned().getByText('Team 24')).toBeTruthy();
+  scrollToEnd('right');
+  expect(assigned().getByText('Team 25')).toBeTruthy();
   expect(refetch).toHaveBeenCalledTimes(1);
-  expect(assigned().getByText(missing.name)).toBeTruthy();
   expect(button('move all left').disabled).toBe(false);
 });
 
