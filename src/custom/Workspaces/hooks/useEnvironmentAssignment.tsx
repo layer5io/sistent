@@ -61,7 +61,8 @@ const useEnvironmentAssignment = ({
     environmentsQuery,
     environmentsArgs,
     availablePage,
-    skip ? undefined : available.restartedAt
+    skip,
+    available.restartedAt
   );
 
   const environmentsOfWorkspaceArgs = withDefaultPageArgs({
@@ -84,7 +85,8 @@ const useEnvironmentAssignment = ({
     environmentsOfWorkspaceQuery,
     environmentsOfWorkspaceArgs,
     assignedPage,
-    skip ? undefined : assigned.restartedAt
+    skip,
+    assigned.restartedAt
   );
 
   useEffect(() => {
@@ -93,7 +95,8 @@ const useEnvironmentAssignment = ({
       environments.environments,
       environments.totalCount,
       environmentsFresh,
-      reconcileAvailable
+      reconcileAvailable,
+      environmentsQuery.refetch
     );
   }, [environments, environmentsFresh, skip]);
 
@@ -103,7 +106,8 @@ const useEnvironmentAssignment = ({
       environmentsOfWorkspace.environments,
       environmentsOfWorkspace.totalCount,
       environmentsOfWorkspaceFresh,
-      reconcileAssigned
+      reconcileAssigned,
+      environmentsOfWorkspaceQuery.refetch
     );
   }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
 

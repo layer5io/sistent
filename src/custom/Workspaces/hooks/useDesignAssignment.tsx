@@ -57,12 +57,7 @@ const useDesignAssignment = ({
     data: designs,
     fresh: designsFresh,
     retry: retryAvailable
-  } = useAssignmentResult(
-    designsQuery,
-    designsArgs,
-    availablePage,
-    skip ? undefined : available.restartedAt
-  );
+  } = useAssignmentResult(designsQuery, designsArgs, availablePage, skip, available.restartedAt);
 
   const designsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -81,12 +76,19 @@ const useDesignAssignment = ({
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
     assignedPage,
-    skip ? undefined : assigned.restartedAt
+    skip,
+    assigned.restartedAt
   );
 
   useEffect(() => {
     if (skip || !designs?.designs) return;
-    available.replace(designs.designs, designs.totalCount, designsFresh, reconcileAvailable);
+    available.replace(
+      designs.designs,
+      designs.totalCount,
+      designsFresh,
+      reconcileAvailable,
+      designsQuery.refetch
+    );
   }, [designs, designsFresh, skip]);
 
   useEffect(() => {
@@ -95,7 +97,8 @@ const useDesignAssignment = ({
       designsOfWorkspace.designs,
       designsOfWorkspace.totalCount,
       designsOfWorkspaceFresh,
-      reconcileAssigned
+      reconcileAssigned,
+      designsOfWorkspaceQuery.refetch
     );
   }, [designsOfWorkspace, designsOfWorkspaceFresh, skip]);
 

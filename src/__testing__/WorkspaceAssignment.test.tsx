@@ -702,6 +702,88 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
+it('retries an initial error-only read once before manual recovery', () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 1 };
+  const refetch = jest.fn();
+  const { refresh, assign, unassign } = renderAssignment('team', [available], (args) => {
+    if (args.filter) return { data: left };
+    return refetch.mock.calls.length < 2 ? { error: { status: 503 }, refetch } : { data: right };
+  });
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  click('Retry loading');
+  refresh();
+  expect(assigned().getByText(existing.name)).toBeTruthy();
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(assign).not.toHaveBeenCalled();
+  expect(unassign).not.toHaveBeenCalled();
+});
+
+it('keeps bulk transfer disabled when a changed tail total is delivered again', () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const prefix = rows.slice(0, 25);
+  const tail = rows.slice(25);
+  const left = { teams: [available], totalCount: 1 };
+  const { refresh } = renderAssignment('team', [available], (args) => {
+    if (args.filter) return { data: left };
+    return {
+      data: { teams: args.page ? tail : prefix, totalCount: args.page ? 50 : 51 },
+      fulfilledTimeStamp: Date.now() + 1000
+    };
+  });
+  scrollToEnd('right');
+  scrollToEnd('right');
+  refresh();
+  expect(assigned().getByText('Team 49')).toBeTruthy();
+  expect(button('move all left').disabled).toBe(true);
+});
+
+it('resolves an undo from fresh presence on an overlapping tail before rebuilding', async () => {
+  const other = { id: 'other', name: 'Other item' };
+  const left = { teams: [available, other], totalCount: 26 };
+  const tail = { teams: [available], totalCount: 26 };
+  const right = { teams: [existing], totalCount: 26 };
+  const { assign } = renderAssignment('team', left.teams, (args) => ({
+    data: args.filter ? (args.page ? tail : left) : right,
+    fulfilledTimeStamp: args.page ? Date.now() + 1000 : 1
+  }));
+  assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  fireEvent.click(screen.getByText(other.name));
+  click('move selected right');
+  expect(button('Save').disabled).toBe(true);
+  scrollToEnd('left');
+  expect(button('Save').disabled).toBe(false);
+  assign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await expectClosed();
+  expect(assign.mock.calls).toEqual([
+    [{ workspaceId, teamId: available.id }],
+    [{ workspaceId, teamId: other.id }]
+  ]);
+});
+
+it('refetches a conflicting first page and displays the missing row', () => {
+  const left = { teams: [available], totalCount: 1 };
+  const missing = { id: 'missing', name: 'Missing team' };
+  const duplicate = { teams: [existing, existing], totalCount: 2 };
+  const corrected = { teams: [existing, missing], totalCount: 2 };
+  const refetch = jest.fn();
+  const { refresh } = renderAssignment('team', [available], (args) =>
+    args.filter
+      ? { data: left }
+      : { data: refetch.mock.calls.length ? corrected : duplicate, refetch }
+  );
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(assigned().getByText(missing.name)).toBeTruthy();
+  expect(button('move all left').disabled).toBe(false);
+});
+
 it('retries a rejected short first page once while the sentinel stays visible', async () => {
   const left = { teams: [available], totalCount: 1 };
   const right = { teams: [existing], totalCount: 1 };
@@ -848,16 +930,17 @@ it.each(['incomplete', 'rejected'])(
     const right = { teams: [existing], totalCount: 26 };
     const prefix = { teams: [other], totalCount: 26 };
     const tail = { teams: [available], totalCount: 26 };
-    let delivered = false;
+    const reads = { available: 0, assigned: 0 };
     const { assign, unassign, refresh } = renderAssignment('team', left.teams, (args, options) => {
       const refreshed = options.refetchOnMountOrArgChange;
-      const failed = refreshed && !delivered && outcome === 'rejected';
+      const side = args.filter ? 'available' : 'assigned';
+      const failed = refreshed && reads[side] < 2 && outcome === 'rejected';
       return {
         data: args.filter ? (refreshed ? prefix : left) : args.page ? tail : right,
         fulfilledTimeStamp: refreshed ? Date.now() + 1000 : 1,
         isError: failed,
         refetch: () => {
-          delivered = true;
+          reads[side]++;
         }
       };
     });
@@ -874,6 +957,7 @@ it.each(['incomplete', 'rejected'])(
     click('Save');
     expect(assign).toHaveBeenCalledTimes(1);
     if (outcome === 'rejected') {
+      expect(reads).toEqual({ available: 1, assigned: 1 });
       click('Retry loading');
       refresh();
     }
