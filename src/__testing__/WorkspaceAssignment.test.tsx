@@ -575,7 +575,7 @@ it.each([
     const left = { teams: [available], totalCount: 1 };
     const right = { teams: [existing], totalCount: 1 };
     const confirmed = { teams: [existing, available], totalCount: 2 };
-    const fulfilledTimeStamp = timestamped ? Date.now() + 60000 : undefined;
+    let fulfilledTimeStamp = timestamped ? Date.now() + 60000 : undefined;
     let phase = 'failed';
     const refetch = jest.fn().mockRejectedValue(Error('read failed'));
     if (!firstTimestampOnRetry && outcome === 'resolved') refetch.mockResolvedValueOnce(undefined);
@@ -607,6 +607,7 @@ it.each([
     await screen.findByRole('button', { name: 'Retry loading' });
     fireEvent.click(assigned().getByText(available.name));
     click('move selected left');
+    if (fulfilledTimeStamp !== undefined && !firstTimestampOnRetry) fulfilledTimeStamp += 10;
     phase = firstTimestampOnRetry ? 'failed' : 'waiting';
     refresh();
     expect(button('Save').disabled).toBe(true);

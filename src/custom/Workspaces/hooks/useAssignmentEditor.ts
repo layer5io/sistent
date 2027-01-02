@@ -69,10 +69,24 @@ export function useAssignmentResult<
   const result = 'currentData' in query ? query.currentData : query.data;
   const readKey = skip ? undefined : JSON.stringify([args, restartedAt, rebuiltAt]);
   const hostReadError = !!query.error || !!query.isError;
-  const dataOnlyKey =
-    (query.isFetching || !hostReadError) && !query.status && !query.originalArgs && !query.requestId
-      ? readKey
-      : undefined;
+  const dataOnlyPage =
+    !query.status && !query.originalArgs && !query.requestId ? readKey : undefined;
+  const dataOnlyKey = query.isFetching || !hostReadError ? dataOnlyPage : undefined;
+  const lastError = useRef<{ key: string; timestamp: number } | undefined>(undefined);
+  useEffect(() => {
+    if (lastError.current?.key !== dataOnlyPage) lastError.current = undefined;
+    if (dataOnlyPage !== undefined && hostReadError && query.fulfilledTimeStamp !== undefined) {
+      lastError.current = {
+        key: dataOnlyPage,
+        timestamp: Math.max(lastError.current?.timestamp ?? 0, query.fulfilledTimeStamp)
+      };
+    }
+  }, [dataOnlyPage, hostReadError, query.fulfilledTimeStamp]);
+  const olderThanError =
+    lastError.current !== undefined &&
+    lastError.current.key === dataOnlyPage &&
+    query.fulfilledTimeStamp !== undefined &&
+    query.fulfilledTimeStamp < lastError.current.timestamp;
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
   const deliveredAfterWait = dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
@@ -83,7 +97,11 @@ export function useAssignmentResult<
         (restartedAt !== undefined && query.fulfilledTimeStamp === cutoff && deliveredAfterWait);
   const dataCutoff = restartedAt ?? rebuiltAt;
   const dataOnlyFresh =
-    dataCutoff !== undefined && !waiting && dataOnlyKey !== undefined && deliveredAfter(dataCutoff);
+    dataCutoff !== undefined &&
+    !waiting &&
+    !olderThanError &&
+    dataOnlyKey !== undefined &&
+    deliveredAfter(dataCutoff);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
@@ -100,6 +118,7 @@ export function useAssignmentResult<
     activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead);
   const newerDelivery =
     awaitingDelivery &&
+    !olderThanError &&
     matches &&
     !waiting &&
     !hostReadError &&
@@ -175,7 +194,10 @@ export function useAssignmentResult<
     currentRequest
   ]);
   const failed =
-    (awaitingDelivery && !newerDelivery) || query.status === 'rejected' || hostReadError;
+    (awaitingDelivery && !newerDelivery) ||
+    olderThanError ||
+    query.status === 'rejected' ||
+    hostReadError;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
   const retry = active && failed && !replacing ? refetch : undefined;
