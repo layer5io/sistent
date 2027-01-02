@@ -607,7 +607,14 @@ it.each([
     await screen.findByRole('button', { name: 'Retry loading' });
     fireEvent.click(assigned().getByText(available.name));
     click('move selected left');
-    if (fulfilledTimeStamp !== undefined && !firstTimestampOnRetry) fulfilledTimeStamp += 10;
+    if (fulfilledTimeStamp !== undefined && !firstTimestampOnRetry) {
+      fulfilledTimeStamp += 10;
+      refresh();
+      phase = 'delivered';
+      refresh();
+      expect(button('Save').disabled).toBe(true);
+      expect(screen.getByRole('button', { name: 'Retry loading' })).toBeTruthy();
+    }
     phase = firstTimestampOnRetry ? 'failed' : 'waiting';
     refresh();
     expect(button('Save').disabled).toBe(true);

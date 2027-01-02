@@ -82,11 +82,8 @@ export function useAssignmentResult<
       };
     }
   }, [dataOnlyPage, hostReadError, query.fulfilledTimeStamp]);
-  const olderThanError =
-    lastError.current !== undefined &&
-    lastError.current.key === dataOnlyPage &&
-    query.fulfilledTimeStamp !== undefined &&
-    query.fulfilledTimeStamp < lastError.current.timestamp;
+  const errorCutoff =
+    lastError.current?.key === dataOnlyPage ? lastError.current?.timestamp : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
   const deliveredAfterWait = dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
@@ -96,16 +93,9 @@ export function useAssignmentResult<
       : query.fulfilledTimeStamp > cutoff ||
         (restartedAt !== undefined && query.fulfilledTimeStamp === cutoff && deliveredAfterWait);
   const dataCutoff = restartedAt ?? rebuiltAt;
-  const dataOnlyFresh =
-    dataCutoff !== undefined &&
-    !waiting &&
-    !olderThanError &&
-    dataOnlyKey !== undefined &&
-    deliveredAfter(dataCutoff);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
-  const fresh = trackedFresh || dataOnlyFresh;
   const [replacement, setReplacement] = useState<{
     key: typeof readKey;
     fulfilledTimeStamp?: number;
@@ -114,17 +104,22 @@ export function useAssignmentResult<
   }>();
   const activeRead = replacement?.key === readKey ? replacement?.read : undefined;
   const readCutoff = (activeRead && replacement?.fulfilledTimeStamp) || 0;
+  const currentDelivery = deliveredAfter(
+    Math.max(readCutoff, errorCutoff ?? 0, dataOnlyPage === undefined ? 0 : (dataCutoff ?? 0))
+  );
+  const dataOnlyFresh =
+    dataCutoff !== undefined && !waiting && dataOnlyKey !== undefined && currentDelivery;
+  const fresh = trackedFresh || dataOnlyFresh;
   const awaitingDelivery =
     activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead);
   const newerDelivery =
     awaitingDelivery &&
-    !olderThanError &&
     matches &&
     !waiting &&
     !hostReadError &&
     (query.status === undefined || query.status === 'fulfilled') &&
     (dataCutoff === undefined || fresh) &&
-    deliveredAfter(readCutoff);
+    currentDelivery;
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
     if (replacement && (replacement.key !== readKey || newerDelivery)) {
@@ -195,7 +190,9 @@ export function useAssignmentResult<
   ]);
   const failed =
     (awaitingDelivery && !newerDelivery) ||
-    olderThanError ||
+    (errorCutoff !== undefined &&
+      query.fulfilledTimeStamp !== undefined &&
+      query.fulfilledTimeStamp < errorCutoff) ||
     query.status === 'rejected' ||
     hostReadError;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
@@ -222,7 +219,7 @@ export function useAssignmentResult<
   }, [skip, shortList, page, dataCutoff, currentRequest, tracked, retry]);
   return {
     data: data as R['data'] | R['currentData'] | undefined,
-    fresh: trackedFresh || (dataOnlyFresh && (!replacing || deliveredAfter(readCutoff))),
+    fresh,
     retry,
     refetch,
     replacing
