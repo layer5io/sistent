@@ -678,51 +678,62 @@ it('uses the refreshed total and recovers when the earlier assigned page was sta
   expect(button('move all left').disabled).toBe(false);
 });
 
-it('reloads a conflicting assigned prefix before Save and preserves the staged addition', async () => {
-  const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
-  const inserted = { id: 'inserted', name: 'Inserted team' };
-  const left = { teams: [available], totalCount: 1 };
-  let serverRows = rows;
-  const requests: number[] = [];
-  const api = createApi({
-    baseQuery: fakeBaseQuery(),
-    endpoints: (build) => ({
-      teams: build.query<typeof left, { page: number; filter?: string }>({
-        queryFn: ({ page }) => {
-          requests.push(page);
-          return {
-            data: {
-              teams: serverRows.slice(page * 25, (page + 1) * 25),
-              totalCount: serverRows.length
-            }
-          };
-        }
+it.each([false, true])(
+  'reloads a conflicting assigned prefix and preserves the staged addition (failed save: %s)',
+  async (failedSave) => {
+    const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+    const inserted = { id: 'inserted', name: 'Inserted team' };
+    const left = { teams: [available], totalCount: 1 };
+    let serverRows = rows;
+    const requests: number[] = [];
+    const api = createApi({
+      baseQuery: fakeBaseQuery(),
+      endpoints: (build) => ({
+        teams: build.query<typeof left, { page: number; filter?: string }>({
+          queryFn: ({ page }) => {
+            requests.push(page);
+            return {
+              data: {
+                teams: serverRows.slice(page * 25, (page + 1) * 25),
+                totalCount: serverRows.length
+              }
+            };
+          }
+        })
       })
-    })
-  });
-  const { assign, unassign } = renderAssignment(
-    'team',
-    [available],
-    (args, options) => {
-      const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
-      return args.filter ? { data: left } : result;
-    },
-    ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
-  );
-  await screen.findByText('Team 24');
-  serverRows = [inserted, ...rows];
-  visibleSentinels.add(document.getElementById('rightList')!);
-  scrollToEnd('right');
-  await screen.findByText('Team 25');
-  for (const row of [...serverRows, available])
-    expect(assigned().getAllByText(row.name)).toHaveLength(1);
-  expect(requests).toEqual([0, 1, 0, 1]);
-  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
-  click('Save');
-  await expectClosed();
-  expect(assign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
-  expect(unassign).not.toHaveBeenCalled();
-});
+    });
+    const { assign, unassign } = renderAssignment(
+      'team',
+      [available],
+      (args, options) => {
+        const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
+        return args.filter ? { data: left } : result;
+      },
+      ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
+    );
+    await screen.findByText('Team 24');
+    if (failedSave) {
+      assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+      click('Save');
+      await screen.findByRole('alert');
+      await waitFor(() => expect(requests).toEqual([0, 0]));
+      await waitFor(() => expect(assigned().getByText('Team 24')).toBeTruthy());
+    }
+    serverRows = [inserted, ...rows];
+    visibleSentinels.add(document.getElementById('rightList')!);
+    scrollToEnd('right');
+    await screen.findByText('Team 25');
+    for (const row of [...serverRows, available])
+      expect(assigned().getAllByText(row.name)).toHaveLength(1);
+    expect(requests).toEqual(failedSave ? [0, 0, 1, 0, 1] : [0, 1, 0, 1]);
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await expectClosed();
+    expect(assign).toHaveBeenCalledTimes(failedSave ? 2 : 1);
+    expect(assign).toHaveBeenLastCalledWith({ workspaceId, teamId: available.id });
+    expect(unassign).not.toHaveBeenCalled();
+  }
+);
 
 it('rebuilds an overlapping prefix only once and keeps later unique rows reachable', async () => {
   const rows = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
@@ -1244,6 +1255,39 @@ it('does not repeat a lost removal when the available page already shows the ite
   expect(unassign).toHaveBeenCalledTimes(1);
   expect(assign).toHaveBeenLastCalledWith({ workspaceId, teamId: existing.id });
 });
+
+it.each([
+  { timestamp: 1000, wait: true, confirmed: true },
+  { timestamp: 1000, wait: false, confirmed: false },
+  { timestamp: 999, wait: true, confirmed: false }
+])(
+  'uses the loading transition to break timestamp ties: %o',
+  async ({ timestamp, wait, confirmed }) => {
+    const left = { teams: [available], totalCount: 1 };
+    const right = { teams: [existing], totalCount: 1 };
+    const applied = { teams: [existing, available], totalCount: 2 };
+    let ready = !wait;
+    const { assign, refresh } = renderAssignment('team', [available], (args, options) => {
+      if (args.filter) return { data: left };
+      if (!options.refetchOnMountOrArgChange) return { data: right };
+      return { data: ready ? applied : undefined, fulfilledTimeStamp: timestamp };
+    });
+    assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      await act(async () => {
+        click('Save');
+      });
+      ready = true;
+      refresh();
+      expect(button('Save').disabled).toBe(confirmed);
+      expect(assigned().getByText(available.name)).toBeTruthy();
+      expect(assign).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  }
+);
 
 it('accepts an immediate post-save timestamp but not an older data-only snapshot', async () => {
   const left = { teams: [available], totalCount: 1 };

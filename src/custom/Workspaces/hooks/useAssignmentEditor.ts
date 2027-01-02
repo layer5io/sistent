@@ -4,6 +4,7 @@ import type { AssignmentSaveStatus } from '../types';
 interface AssignmentPages<T> {
   items: T[];
   pageSize: number;
+  rebuiltAt?: number;
   unloadedCount: number;
   clear: (writes?: Map<string, boolean>, assigned?: boolean, rejected?: string[]) => void;
   loadNext: () => void;
@@ -27,7 +28,11 @@ export function useAssignmentResult<
 >(
   query: R,
   args: Record<string, unknown>,
-  { items, pageSize }: Pick<AssignmentPages<unknown>, 'items' | 'pageSize'>,
+  {
+    items,
+    pageSize,
+    rebuiltAt
+  }: Pick<AssignmentPages<unknown>, 'items' | 'pageSize' | 'rebuiltAt'>,
   skip: boolean,
   restartedAt?: number
 ) {
@@ -36,30 +41,33 @@ export function useAssignmentResult<
     Object.keys({ ...args, ...query.originalArgs }).every(
       (key) => query.originalArgs?.[key] === args[key]
     );
+  // A cached post-save page can predate a later conflict. Require a new RTK request
+  // for the rebuild without moving the cutoff for data-only membership evidence.
+  const requestCutoff = rebuiltAt ?? restartedAt;
   const observed = useRef<{ id: string; generation: number } | undefined>(undefined);
   useEffect(() => {
     if (
-      restartedAt !== undefined &&
+      requestCutoff !== undefined &&
       matches &&
       query.status === 'pending' &&
       query.requestId &&
-      (query.startedTimeStamp ?? 0) >= restartedAt
+      (query.startedTimeStamp ?? 0) >= requestCutoff
     ) {
-      observed.current = { id: query.requestId, generation: restartedAt };
+      observed.current = { id: query.requestId, generation: requestCutoff };
     }
-  }, [matches, restartedAt, query.status, query.requestId, query.startedTimeStamp]);
+  }, [matches, requestCutoff, query.status, query.requestId, query.startedTimeStamp]);
   const tracked =
-    restartedAt !== undefined &&
+    requestCutoff !== undefined &&
     !!query.originalArgs &&
     !!query.requestId &&
     typeof query.startedTimeStamp === 'number';
   const currentRequest =
     tracked &&
-    (query.startedTimeStamp! > restartedAt ||
-      (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
+    (query.startedTimeStamp! > requestCutoff ||
+      (observed.current?.generation === requestCutoff && observed.current.id === query.requestId));
   const trackedFresh = currentRequest && query.status === 'fulfilled';
   const result = 'currentData' in query ? query.currentData : query.data;
-  const readKey = skip ? undefined : JSON.stringify([args, restartedAt]);
+  const readKey = skip ? undefined : JSON.stringify([args, restartedAt, rebuiltAt]);
   const dataOnlyKey =
     !query.error && !query.isError && !query.status && !query.originalArgs && !query.requestId
       ? readKey
@@ -72,7 +80,8 @@ export function useAssignmentResult<
     !waiting &&
     dataOnlyKey !== undefined &&
     (query.fulfilledTimeStamp !== undefined
-      ? query.fulfilledTimeStamp > restartedAt
+      ? query.fulfilledTimeStamp > restartedAt ||
+        (query.fulfilledTimeStamp === restartedAt && deliveredAfterWait)
       : deliveredAfterWait);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
@@ -136,10 +145,10 @@ export function useAssignmentResult<
       !refetch ||
       (query.status !== 'fulfilled' && query.status !== 'rejected') ||
       currentRequest ||
-      (replaced.current?.generation === restartedAt && replaced.current.id === query.requestId)
+      (replaced.current?.generation === requestCutoff && replaced.current.id === query.requestId)
     )
       return;
-    replaced.current = { id: query.requestId!, generation: restartedAt };
+    replaced.current = { id: query.requestId!, generation: requestCutoff };
     refetch();
   }, [
     skip,
@@ -149,7 +158,7 @@ export function useAssignmentResult<
     refetch,
     query.status,
     query.requestId,
-    restartedAt,
+    requestCutoff,
     currentRequest
   ]);
   const failed =
@@ -201,6 +210,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   });
   const { page, pages, totalCount } = state;
   const restartedAt = useRef<number | undefined>(undefined);
+  const rebuiltAt = useRef<number | undefined>(undefined);
   const freshPrefixLength = useRef(0);
   const rebuilt = useRef<'unused' | 'prefix' | 'spent' | 'requested'>('unused');
   const pending = useRef(new Map<string, boolean>());
@@ -276,7 +286,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         rebuilt.current = 'prefix';
         if (fresh) confirm(false);
         freshPrefixLength.current = 0;
-        restartedAt.current ??= Date.now();
+        rebuiltAt.current = Date.now();
+        restartedAt.current ??= rebuiltAt.current;
         setState({
           page: 0,
           pages: pages.slice(0, 1),
@@ -355,6 +366,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const clear = (writes?: Map<string, boolean>, assigned?: boolean, rejected?: string[]) => {
     freshPrefixLength.current = 0;
     rebuilt.current = 'unused';
+    rebuiltAt.current = undefined;
     restartedAt.current = writes ? Date.now() : undefined;
     if (writes) {
       for (const id of rejected ?? []) pending.current.delete(id);
@@ -375,6 +387,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     pageSize,
     items,
     restartedAt: restartedAt.current,
+    rebuiltAt: rebuiltAt.current,
     refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
     unloadedCount: state.incomplete || state.paused ? Infinity : totalCount - rawItems.length,
     waitForPrefix,
@@ -573,8 +586,12 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   return {
-    availablePage: { pageSize: available.pageSize, items: data },
-    assignedPage: { pageSize: assigned.pageSize, items: assignedItems },
+    availablePage: { pageSize: available.pageSize, items: data, rebuiltAt: available.rebuiltAt },
+    assignedPage: {
+      pageSize: assigned.pageSize,
+      items: assignedItems,
+      rebuiltAt: assigned.rebuiltAt
+    },
     reconcileAvailable: reconcile(false),
     reconcileAssigned: reconcile(true),
     skipQueries: !assignModal || saveStatus === 'saving',
