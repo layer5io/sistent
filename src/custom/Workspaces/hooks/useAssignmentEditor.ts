@@ -120,16 +120,16 @@ export function useAssignmentResult<
     ((prefix = false) => {
       if (prefix && (trackedFresh || (dataOnlyFresh && deliveredAfterWait))) return;
       const read = query.refetch!() as PromiseLike<unknown> | undefined;
+      const fulfilledTimeStamp =
+        query.fulfilledTimeStamp === undefined
+          ? activeRead && replacement?.fulfilledTimeStamp
+          : Math.max(readCutoff, query.fulfilledTimeStamp);
       const retryingTimestampedRead =
         activeRead === 'rejected' &&
         !query.originalArgs &&
         !query.status &&
         !query.requestId &&
-        replacement?.fulfilledTimeStamp !== undefined;
-      const fulfilledTimeStamp =
-        query.fulfilledTimeStamp === undefined
-          ? activeRead && replacement?.fulfilledTimeStamp
-          : Math.max(readCutoff, query.fulfilledTimeStamp);
+        fulfilledTimeStamp !== undefined;
       if (typeof read?.then !== 'function') {
         if (replacement) {
           setReplacement(
