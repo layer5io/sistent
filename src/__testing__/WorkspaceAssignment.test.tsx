@@ -259,6 +259,10 @@ it('keeps a committed addition and a failed removal distinct across refresh and 
   refresh();
   expect(screen.getByText('Other available')).toBeTruthy();
   scrollToEnd('right');
+  expect(assigned().queryByText('Next assigned')).toBeNull();
+  expect(button('move all left').disabled).toBe(true);
+  right[1] = { ...right[1], totalCount: 26 };
+  scrollToEnd('right');
   expect(assigned().getByText('Next assigned')).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();
   expect(screen.getAllByText(available.name)).toHaveLength(1);
@@ -384,6 +388,48 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
   ]);
+});
+
+it('reloads the first assigned page when a rejected removal shifted the second page', async () => {
+  const rows = [
+    existing,
+    ...Array.from({ length: 49 }, (_, i) => ({ id: String(i + 2), name: `Team ${i + 2}` }))
+  ];
+  const pages = (rows: (typeof available)[]) =>
+    [0, 25].map((start) => ({ teams: rows.slice(start, start + 25), totalCount: rows.length }));
+  let right = pages(rows);
+  const left = { teams: [available], totalCount: 1 };
+  let refreshed = false;
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => ({
+    originalArgs: args,
+    requestId: refreshed ? 'fresh' : 'cached',
+    status: 'fulfilled',
+    startedTimeStamp: refreshed ? Date.now() + 1000 : 1,
+    currentData: args.filter ? left : right[args.page]
+  }));
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  scrollToEnd('right');
+  expect(assigned().getByText('Team 50')).toBeTruthy();
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  await act(async () => {
+    click('Save');
+  });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(button('move all left').disabled).toBe(true);
+  right = pages(rows.slice(1));
+  refreshed = true;
+  refresh();
+  expect(assigned().getByText('Team 26')).toBeTruthy();
+  expect(button('move all left').disabled).toBe(true);
+  scrollToEnd('right');
+  expect(assigned().getByText('Team 50')).toBeTruthy();
+  expect(button('move all left').disabled).toBe(false);
+  expect(button('Save').disabled).toBe(true);
+  expect(unassign).toHaveBeenCalledTimes(1);
+  expect(assign).not.toHaveBeenCalled();
 });
 
 it('recovers a reused RTK request and preserves an undo after a lost response', async () => {

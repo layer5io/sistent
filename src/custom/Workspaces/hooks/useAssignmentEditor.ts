@@ -109,6 +109,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     const loaded = previousRows.length + rows.length;
     if (
       conflict ||
+      (page > 0 && Number(total) !== totalCount) ||
       loaded > Number(total) ||
       (!fresh &&
         loaded === Number(total) &&
@@ -138,7 +139,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       const boundary = (page + 1) * pageSize;
       const newlyPageable = current.totalCount <= boundary && Number(total) > boundary;
       const next =
-        current.pages[page] === rows && !newlyPageable
+        current.pages.length === page + 1 && current.pages[page] === rows && !newlyPageable
           ? current.pages
           : [...current.pages.slice(0, page), rows];
       return { page, pages: next, totalCount: Number(total) };
@@ -161,7 +162,11 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     if (writes) {
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
     } else pending.current.clear();
-    if (!writes || writes.size) setState({ page: 0, pages: [], totalCount: Infinity });
+    setState((current) => ({
+      page: 0,
+      pages: writes?.size === 0 ? current.pages : [],
+      totalCount: Infinity
+    }));
   };
 
   return {
