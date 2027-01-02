@@ -18,7 +18,11 @@ export function useAssignmentResult<
     requestId?: string;
     refetch?: () => unknown;
     startedTimeStamp?: number;
-    /** Data-only hosts may timestamp the delivered page (epoch ms) instead of clearing it while loading. */
+    /**
+     * Data-only hosts can identify a fresh page with a fulfillment time (epoch ms)
+     * newer than the cutoff. After Save, a tie also counts if the editor observed
+     * the same page loading or its data being withheld before delivery.
+     */
     fulfilledTimeStamp?: number;
     data?: unknown;
     currentData?: unknown;
