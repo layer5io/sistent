@@ -702,17 +702,23 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
-it('retries an initial error-only read once before manual recovery', () => {
+it('retries an initial error-only read once before manual recovery', async () => {
   const left = { teams: [available], totalCount: 1 };
   const right = { teams: [existing], totalCount: 1 };
-  const refetch = jest.fn();
+  const refetch = jest
+    .fn()
+    .mockRejectedValueOnce(Error('automatic read failed'))
+    .mockRejectedValueOnce(Error('manual read failed'))
+    .mockResolvedValue(undefined);
   const { refresh, assign, unassign } = renderAssignment('team', [available], (args) => {
     if (args.filter) return { data: left };
-    return refetch.mock.calls.length < 2 ? { error: { status: 503 }, refetch } : { data: right };
+    return refetch.mock.calls.length < 3 ? { error: { status: 503 }, refetch } : { data: right };
   });
-  refresh();
+  await act(async () => refresh());
   expect(refetch).toHaveBeenCalledTimes(1);
-  click('Retry loading');
+  await act(async () => click('Retry loading'));
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  await act(async () => click('Retry loading'));
   refresh();
   expect(assigned().getByText(existing.name)).toBeTruthy();
   expect(assigned().getByText(available.name)).toBeTruthy();

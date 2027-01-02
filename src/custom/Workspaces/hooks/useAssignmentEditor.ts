@@ -70,50 +70,25 @@ export function useAssignmentResult<
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
+  const deliveredAfterWait = dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
   const dataOnlyFresh =
     !waiting &&
     dataOnlyKey !== undefined &&
     (query.fulfilledTimeStamp !== undefined
       ? query.fulfilledTimeStamp > restartedAt!
-      : waitingKey.current === dataOnlyKey);
+      : deliveredAfterWait);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
-  const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
-  useEffect(() => {
-    if (
-      skip ||
-      !tracked ||
-      !matches ||
-      query.isFetching ||
-      !query.refetch ||
-      (query.status !== 'fulfilled' && query.status !== 'rejected') ||
-      currentRequest ||
-      (replaced.current?.generation === restartedAt && replaced.current.id === query.requestId)
-    )
-      return;
-    replaced.current = { id: query.requestId!, generation: restartedAt };
-    query.refetch();
-  }, [
-    skip,
-    tracked,
-    matches,
-    query.isFetching,
-    query.refetch,
-    query.status,
-    query.requestId,
-    restartedAt,
-    currentRequest
-  ]);
-  const failed = query.status === 'rejected' || query.isError || !!query.error;
   const [replacement, setReplacement] = useState<PromiseLike<unknown>>();
   useEffect(() => {
     if (skip) setReplacement(undefined);
   }, [skip]);
   const refetch =
     query.refetch &&
-    (() => {
+    ((prefix = false) => {
+      if (prefix && (trackedFresh || (dataOnlyFresh && deliveredAfterWait))) return;
       const read = query.refetch!() as PromiseLike<unknown> | undefined;
       if (typeof read?.then !== 'function') return;
       setReplacement(read);
@@ -121,9 +96,36 @@ export function useAssignmentResult<
       read.then(settled, settled);
       return read;
     });
+  const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
+  useEffect(() => {
+    if (
+      skip ||
+      !tracked ||
+      !matches ||
+      query.isFetching ||
+      !refetch ||
+      (query.status !== 'fulfilled' && query.status !== 'rejected') ||
+      currentRequest ||
+      (replaced.current?.generation === restartedAt && replaced.current.id === query.requestId)
+    )
+      return;
+    replaced.current = { id: query.requestId!, generation: restartedAt };
+    refetch();
+  }, [
+    skip,
+    tracked,
+    matches,
+    query.isFetching,
+    refetch,
+    query.status,
+    query.requestId,
+    restartedAt,
+    currentRequest
+  ]);
+  const failed = query.status === 'rejected' || query.isError || !!query.error;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
-  const retry = active && failed && !replacement ? query.refetch : undefined;
+  const retry = active && failed && !replacement ? refetch : undefined;
   const shortList = items.length < pageSize;
   const page = args.page;
   const retriedPages = useRef(new Map<number, number | undefined>());
@@ -159,6 +161,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     page: 0,
     pages: [] as T[][],
     totalCount: Infinity,
+    paused: false,
     incomplete: false
   });
   const { page, pages, totalCount } = state;
@@ -180,13 +183,19 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     fresh: boolean,
     reconcile: (ids: Set<string>, complete: boolean) => void,
     replacing: boolean,
-    refetch?: () => unknown
+    refetch?: (prefix: boolean) => unknown
   ) => {
     if (rebuilt.current === 'prefix' && page === 0) {
       rebuilt.current = 'spent';
-      if (!fresh) replacing = !!refetch?.();
+      replacing = !!refetch?.(true);
     }
-    if (!replacing && !fresh && pages[page] === rows && totalCount === Number(total)) return;
+    if (
+      state.paused === replacing &&
+      !fresh &&
+      pages[page] === rows &&
+      totalCount === Number(total)
+    )
+      return;
     const count = Number(total);
     const seen = new Set<string>();
     let loaded = 0;
@@ -226,10 +235,16 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         if (fresh) reconcile(itemIds(rows), false);
         freshPrefixLength.current = 0;
         restartedAt.current ??= Date.now();
-        setState({ page: 0, pages: pages.slice(0, 1), totalCount: Infinity, incomplete: false });
+        setState({
+          page: 0,
+          pages: pages.slice(0, 1),
+          totalCount: Infinity,
+          paused: false,
+          incomplete: false
+        });
         return;
       }
-      replacing = !!refetch?.();
+      replacing = !!refetch?.(false);
     }
     if (stale) {
       freshPrefixLength.current = 0;
@@ -238,10 +253,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     }
     const incomplete = conflict || (page > 0 && state.incomplete);
     const complete = !incomplete && loaded === count;
-    freshPrefixLength.current =
-      fresh && freshPrefixLength.current >= page
-        ? page + 1
-        : Math.min(freshPrefixLength.current, page);
+    if (fresh || pages[page] !== rows || totalCount !== count) {
+      freshPrefixLength.current =
+        fresh && freshPrefixLength.current >= page
+          ? page + 1
+          : Math.min(freshPrefixLength.current, page);
+    }
     if (fresh) {
       pending.current.clear();
       const verified = complete && freshPrefixLength.current === page + 1;
@@ -250,12 +267,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     for (const [id, belongs] of pending.current) {
       if (belongs ? seen.has(id) : complete) pending.current.delete(id);
     }
-    const nextCount = replacing ? Infinity : count;
     setState((current) => {
       if (current.page !== page) return current;
       const previous = current.pages[page];
       if (
-        current.totalCount === nextCount &&
+        current.totalCount === count &&
+        current.paused === replacing &&
         current.incomplete === incomplete &&
         (previous === accepted ||
           (unique &&
@@ -265,27 +282,27 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         return current;
       const boundary = (page + 1) * pageSize;
       // A visible sentinel needs to be observed again even if RTK reused the same rows.
-      const wasPageable = Number.isFinite(current.totalCount) && current.totalCount > boundary;
-      const newlyPageable = !wasPageable && Number.isFinite(nextCount) && nextCount > boundary;
+      const wasPageable =
+        !current.paused && Number.isFinite(current.totalCount) && current.totalCount > boundary;
+      const newlyPageable = !wasPageable && !replacing && count > boundary;
       const next =
         current.pages.length === page + 1 && current.pages[page] === accepted && !newlyPageable
           ? current.pages
           : [...current.pages.slice(0, page), accepted];
-      return { page, pages: next, totalCount: nextCount, incomplete };
+      return { page, pages: next, totalCount: count, paused: replacing, incomplete };
     });
   };
 
   const waitForPrefix = () => {
     if (rebuilt.current === 'unused' || page !== 0) return;
     setState((current) =>
-      current.page === 0 && Number.isFinite(current.totalCount)
-        ? { ...current, totalCount: Infinity }
-        : current
+      current.page === 0 && !current.paused ? { ...current, paused: true } : current
     );
   };
 
   const loadNext = () => {
     setState((current) =>
+      !current.paused &&
       current.pages[current.page] &&
       Number.isFinite(current.totalCount) &&
       (current.page + 1) * pageSize < current.totalCount
@@ -305,6 +322,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       page: 0,
       pages: writes?.size === 0 ? current.pages : [],
       totalCount: Infinity,
+      paused: false,
       incomplete: false
     }));
   };
@@ -315,7 +333,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     items,
     restartedAt: restartedAt.current,
     refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
-    unloadedCount: state.incomplete ? Infinity : totalCount - rawItems.length,
+    unloadedCount: state.incomplete || state.paused ? Infinity : totalCount - rawItems.length,
     waitForPrefix,
     replace,
     clear,
