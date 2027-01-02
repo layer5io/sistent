@@ -657,6 +657,37 @@ it('retries only the outstanding move after a data-only available page arrives',
   expect(unassign).toHaveBeenCalledTimes(1);
 });
 
+it('confirms a lost removal across two data-only pages with new result wrappers', async () => {
+  const teams = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const pages = [teams.slice(0, 25), teams.slice(25)];
+  const left = { teams: [available], totalCount: 1 };
+  const before = { teams: [existing, ...teams.slice(0, 24)], totalCount: 51 };
+  let deliveredPage = -1;
+  const { unassign, refresh } = renderAssignment('team', [available], (args, options) => {
+    if (options.skip) return {};
+    if (args.filter) return { data: left };
+    if (!options.refetchOnMountOrArgChange) return { data: before };
+    return {
+      data: args.page <= deliveredPage ? { teams: pages[args.page], totalCount: 50 } : undefined
+    };
+  });
+  fireEvent.click(assigned().getByText(available.name));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+
+  deliveredPage = 0;
+  refresh();
+  expect(button('Save').disabled).toBe(false);
+  scrollToEnd('right');
+  deliveredPage = 1;
+  refresh();
+  expect(assigned().getByText('Team 49')).toBeTruthy();
+  expect(button('Save').disabled).toBe(true);
+});
+
 it('loads a new available page while the empty list sentinel stays visible', async () => {
   const rows = [
     available,

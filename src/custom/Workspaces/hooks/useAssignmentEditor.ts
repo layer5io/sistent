@@ -45,19 +45,12 @@ export function useAssignmentResult<
     restartedAt !== undefined && !query.status && !query.originalArgs && !query.requestId
       ? JSON.stringify([restartedAt, args])
       : undefined;
-  const delivery = useRef<{ key: string; data: unknown } | undefined>(undefined);
+  const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
-  const dataOnlyFresh =
-    dataOnlyKey !== undefined &&
-    delivery.current?.key === dataOnlyKey &&
-    !waiting &&
-    (delivery.current.data === undefined || delivery.current.data === result);
+  const dataOnlyFresh = !waiting && dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
   useEffect(() => {
-    delivery.current =
-      dataOnlyKey !== undefined && (waiting || dataOnlyFresh)
-        ? { key: dataOnlyKey, data: waiting ? undefined : result }
-        : undefined;
-  }, [dataOnlyKey, waiting, dataOnlyFresh, result]);
+    waitingKey.current = waiting ? dataOnlyKey : undefined;
+  }, [waiting, dataOnlyKey]);
   const fresh = trackedFresh || dataOnlyFresh;
   const replaced = useRef<{ id: string; generation: number } | undefined>(undefined);
   useEffect(() => {
@@ -112,6 +105,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     fresh: boolean,
     reconcile: (ids: Set<string>, complete: boolean) => void
   ) => {
+    if (!fresh && pages[page] === rows && totalCount === Number(total)) return;
     const previousRows = pages.slice(0, page).flat();
     const seen = itemIds(previousRows);
     const conflict = rows.some(({ id }) => {
