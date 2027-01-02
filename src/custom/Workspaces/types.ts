@@ -15,6 +15,10 @@ export type CanonicalTeam = TeamComponents['schemas']['Team'];
 
 export type AssignmentSaveStatus = 'idle' | 'saving' | 'error';
 
+/**
+ * The available and assigned totals include staged moves and unloaded rows.
+ * Either total can be Infinity while its side awaits a page count.
+ */
 export interface AssignmentHookResult<T> {
   data: T[];
   workspaceData: T[];
@@ -25,6 +29,7 @@ export interface AssignmentHookResult<T> {
   handleAssignModalClose: (e?: React.MouseEvent) => void;
   handleAssignablePage: () => void;
   handleAssignedPage: () => void;
+  /** Save closes the editor after all writes succeed. A failed batch keeps the draft open for editing and retry. */
   handleAssign: () => void;
   handleAssignData: (data: T[]) => void;
   isActivityOccurred?: (allItems: T[]) => boolean;
