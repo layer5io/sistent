@@ -72,12 +72,15 @@ export function useAssignmentResult<
   const dataOnlyPage =
     !query.status && !query.originalArgs && !query.requestId ? readKey : undefined;
   const dataOnlyKey = query.isFetching || !hostReadError ? dataOnlyPage : undefined;
-  const lastError = useRef<{ key: string; timestamp: number } | undefined>(undefined);
+  const lastError = useRef<{ key: string; timestamp: number; recovered: boolean } | undefined>(
+    undefined
+  );
   useEffect(() => {
     if (lastError.current?.key !== dataOnlyPage) lastError.current = undefined;
     if (dataOnlyPage !== undefined && hostReadError && query.fulfilledTimeStamp !== undefined) {
       lastError.current = {
         key: dataOnlyPage,
+        recovered: false,
         timestamp: Math.max(lastError.current?.timestamp ?? 0, query.fulfilledTimeStamp)
       };
     }
@@ -111,7 +114,9 @@ export function useAssignmentResult<
     dataCutoff !== undefined && !waiting && dataOnlyKey !== undefined && currentDelivery;
   const fresh = trackedFresh || dataOnlyFresh;
   const awaitingDelivery =
-    activeRead === 'rejected' || (!!activeRead && replacement?.retryingTimestampedRead);
+    activeRead === 'rejected' ||
+    (!!activeRead && replacement?.retryingTimestampedRead) ||
+    (errorCutoff !== undefined && !lastError.current?.recovered);
   const newerDelivery =
     awaitingDelivery &&
     matches &&
@@ -122,6 +127,9 @@ export function useAssignmentResult<
     currentDelivery;
   const replacing = !!activeRead && activeRead !== 'rejected';
   useEffect(() => {
+    if (newerDelivery && lastError.current && lastError.current.key === readKey) {
+      lastError.current.recovered = true;
+    }
     if (replacement && (replacement.key !== readKey || newerDelivery)) {
       setReplacement(undefined);
     }

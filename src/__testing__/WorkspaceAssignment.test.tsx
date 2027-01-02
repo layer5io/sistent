@@ -560,6 +560,40 @@ it.each([true, false])(
   }
 );
 
+it('keeps manual retry on a full page until a waited timestamp tie arrives', async () => {
+  const teams = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const right = { teams, totalCount: teams.length };
+  const left = { teams: [available], totalCount: 1 };
+  const timestamp = Date.now() + 60000;
+  const refetch = jest.fn();
+  let phase = 'cached';
+  const { assign, refresh } = renderAssignment('team', [available], (args) => {
+    if (args.filter) return { data: left };
+    return {
+      data: phase === 'waiting' ? undefined : right,
+      isError: phase === 'error',
+      fulfilledTimeStamp: phase === 'cached' ? 1 : timestamp,
+      refetch
+    };
+  });
+  assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  phase = 'error';
+  refresh();
+  expect(button('Retry loading')).toBeTruthy();
+  phase = 'delivered';
+  refresh();
+  expect(button('Retry loading')).toBeTruthy();
+  expect(refetch).not.toHaveBeenCalled();
+  phase = 'waiting';
+  refresh();
+  phase = 'delivered';
+  refresh();
+  refresh();
+  expect(screen.queryByRole('button', { name: 'Retry loading' })).toBeNull();
+});
+
 it.each([
   ['untimestamped', false],
   ['rejected', false],
