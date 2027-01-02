@@ -31,7 +31,7 @@ const useViewAssignment = ({
   const assigned = useAssignmentPages(selectableView);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
-  const { editor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
+  const { getEditor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
     useAssignmentEditor({
       available,
       assigned,
@@ -50,11 +50,11 @@ const useViewAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip
   });
-  const { data: views, fresh: viewsFresh } = useAssignmentResult(
-    viewsQuery,
-    viewsArgs,
-    skip ? undefined : available.restartedAt
-  );
+  const {
+    data: views,
+    fresh: viewsFresh,
+    refreshing: availableRefreshing
+  } = useAssignmentResult(viewsQuery, viewsArgs, skip ? undefined : available.restartedAt);
 
   const viewsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -65,7 +65,11 @@ const useViewAssignment = ({
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip
   });
-  const { data: viewsOfWorkspace, fresh: viewsOfWorkspaceFresh } = useAssignmentResult(
+  const {
+    data: viewsOfWorkspace,
+    fresh: viewsOfWorkspaceFresh,
+    refreshing: assignedRefreshing
+  } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
     skip ? undefined : assigned.restartedAt
@@ -86,7 +90,7 @@ const useViewAssignment = ({
     );
   }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skip]);
 
-  return { ...editor, isActivityOccurred };
+  return { ...getEditor(availableRefreshing || assignedRefreshing), isActivityOccurred };
 };
 
 export default useViewAssignment;

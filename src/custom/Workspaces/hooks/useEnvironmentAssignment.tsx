@@ -26,7 +26,7 @@ const useEnvironmentAssignment = ({
   const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
-  const { editor, reconcileAvailable, reconcileAssigned, skipQueries } = useAssignmentEditor({
+  const { getEditor, reconcileAvailable, reconcileAssigned, skipQueries } = useAssignmentEditor({
     available,
     assigned,
     assign: (environmentId) =>
@@ -46,7 +46,11 @@ const useEnvironmentAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip
   });
-  const { data: environments, fresh: environmentsFresh } = useAssignmentResult(
+  const {
+    data: environments,
+    fresh: environmentsFresh,
+    refreshing: availableRefreshing
+  } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
     skip ? undefined : available.restartedAt
@@ -64,12 +68,15 @@ const useEnvironmentAssignment = ({
       skip
     }
   );
-  const { data: environmentsOfWorkspace, fresh: environmentsOfWorkspaceFresh } =
-    useAssignmentResult(
-      environmentsOfWorkspaceQuery,
-      environmentsOfWorkspaceArgs,
-      skip ? undefined : assigned.restartedAt
-    );
+  const {
+    data: environmentsOfWorkspace,
+    fresh: environmentsOfWorkspaceFresh,
+    refreshing: assignedRefreshing
+  } = useAssignmentResult(
+    environmentsOfWorkspaceQuery,
+    environmentsOfWorkspaceArgs,
+    skip ? undefined : assigned.restartedAt
+  );
 
   useEffect(() => {
     if (skip || !environments?.environments) return;
@@ -91,7 +98,7 @@ const useEnvironmentAssignment = ({
     );
   }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
 
-  return editor;
+  return getEditor(availableRefreshing || assignedRefreshing);
 };
 
 export default useEnvironmentAssignment;

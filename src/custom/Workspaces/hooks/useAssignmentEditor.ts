@@ -80,7 +80,10 @@ export function useAssignmentResult<
     fresh
   ]);
   const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
-  return { data: data as R['data'] | R['currentData'] | undefined, fresh };
+  const refreshing =
+    matches &&
+    ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && !!query.isFetching));
+  return { data: data as R['data'] | R['currentData'] | undefined, fresh, refreshing };
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
@@ -367,21 +370,30 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     reconcileAssigned: reconcile(true),
     skipQueries: !assignModal || saveStatus === 'saving',
     isActivityOccurred,
-    editor: {
-      data,
-      workspaceData: assignedItems,
-      availableTotalCount: available.unloadedCount + data.length,
-      assignedTotalCount: assigned.unloadedCount + assignedItems.length,
-      assignModal,
-      handleAssignModal,
-      handleAssignModalClose,
-      handleAssign,
-      handleAssignData,
-      handleAssignablePage: available.loadNext,
-      handleAssignedPage: assigned.loadNext,
-      assignedItems,
-      disableTransferButton: saveStatus === 'saving' || !changes.length,
-      saveStatus
+    getEditor: (refreshing: boolean) => {
+      const waitingForUndo =
+        refreshing &&
+        Array.from(moves.values()).some(
+          (move) => move.attempted !== undefined && move.attempted !== move.assigned
+        );
+      return {
+        data,
+        workspaceData: assignedItems,
+        availableTotalCount: available.unloadedCount + data.length,
+        assignedTotalCount: assigned.unloadedCount + assignedItems.length,
+        assignModal,
+        handleAssignModal,
+        handleAssignModalClose,
+        handleAssign: () => {
+          if (!waitingForUndo) return handleAssign();
+        },
+        handleAssignData,
+        handleAssignablePage: available.loadNext,
+        handleAssignedPage: assigned.loadNext,
+        assignedItems,
+        disableTransferButton: waitingForUndo || saveStatus === 'saving' || !changes.length,
+        saveStatus
+      };
     }
   };
 }

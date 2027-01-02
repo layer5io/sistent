@@ -27,7 +27,7 @@ const useDesignAssignment = ({
   const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
-  const { editor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
+  const { getEditor, reconcileAvailable, reconcileAssigned, skipQueries, isActivityOccurred } =
     useAssignmentEditor({
       available,
       assigned,
@@ -46,11 +46,11 @@ const useDesignAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip
   });
-  const { data: designs, fresh: designsFresh } = useAssignmentResult(
-    designsQuery,
-    designsArgs,
-    skip ? undefined : available.restartedAt
-  );
+  const {
+    data: designs,
+    fresh: designsFresh,
+    refreshing: availableRefreshing
+  } = useAssignmentResult(designsQuery, designsArgs, skip ? undefined : available.restartedAt);
 
   const designsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -61,7 +61,11 @@ const useDesignAssignment = ({
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip
   });
-  const { data: designsOfWorkspace, fresh: designsOfWorkspaceFresh } = useAssignmentResult(
+  const {
+    data: designsOfWorkspace,
+    fresh: designsOfWorkspaceFresh,
+    refreshing: assignedRefreshing
+  } = useAssignmentResult(
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
     skip ? undefined : assigned.restartedAt
@@ -82,7 +86,7 @@ const useDesignAssignment = ({
     );
   }, [designsOfWorkspace, designsOfWorkspaceFresh, skip]);
 
-  return { ...editor, isActivityOccurred };
+  return { ...getEditor(availableRefreshing || assignedRefreshing), isActivityOccurred };
 };
 
 export default useDesignAssignment;

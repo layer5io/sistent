@@ -454,7 +454,8 @@ it('recovers a reused RTK request and preserves an undo after a lost response', 
       >({ queryFn })
     })
   });
-  const left = { teams: [available], totalCount: 1 };
+  const other = { id: 'other', name: 'Other team' };
+  const left = { teams: [available, other], totalCount: 2 };
   const { assign, unassign } = renderAssignment(
     'team',
     [available],
@@ -475,14 +476,23 @@ it('recovers a reused RTK request and preserves an undo after a lost response', 
   expect(button('Save').disabled).toBe(true);
   await act(async () => cached.resolve());
   await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByText(other.name));
+  click('move selected right');
+  expect(button('Save').disabled).toBe(true);
+  click('Save');
+  expect(assign).toHaveBeenCalledTimes(1);
   await act(async () => current.resolve());
   await screen.findByText(existing.name);
   expect(assigned().queryByText(available.name)).toBeNull();
   expect(button('Save').disabled).toBe(false);
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
   unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
   click('Save');
   await expectClosed();
-  expect(assign).toHaveBeenCalledTimes(1);
+  expect(assign.mock.calls).toEqual([
+    [{ workspaceId, teamId: available.id }],
+    [{ workspaceId, teamId: other.id }]
+  ]);
   expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
 });
 
