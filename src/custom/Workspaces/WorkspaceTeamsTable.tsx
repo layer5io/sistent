@@ -108,6 +108,7 @@ const TeamsTable: React.FC<TeamsTableProps> = ({
           variant="contained"
           startIcon={<AddIcon />}
           onClick={teamAssignment.handleAssignModal}
+          disabled={!isAssignTeamAllowed && !isRemoveTeamFromWorkspaceAllowed}
           style={{ margin: '1rem' }}
         >
           Assign Teams
@@ -176,9 +177,12 @@ const TeamsTable: React.FC<TeamsTableProps> = ({
         }
         handleAssignablePage={teamAssignment.handleAssignablePage}
         handleAssignedPage={teamAssignment.handleAssignedPage}
-        originalLeftCount={teamAssignment.data?.length || 0}
-        originalRightCount={teamsOfWorkspace?.totalCount || 0}
+        originalLeftCount={teamAssignment.availableTotalCount}
+        originalRightCount={teamAssignment.assignedTotalCount}
         onAssign={teamAssignment.handleAssign}
+        saveStatus={teamAssignment.saveStatus}
+        unconfirmedUndo={teamAssignment.unconfirmedUndo}
+        retryLoad={teamAssignment.retryLoad}
         disableTransfer={teamAssignment.disableTransferButton}
         helpText={`Assign Teams to ${workspaceName}`}
         isAssignAllowed={isAssignTeamAllowed}

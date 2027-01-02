@@ -284,7 +284,7 @@ const EnvironmentTable: React.FC<EnvironmentTableProps> = ({
               />
               <L5EditIcon
                 onClick={environmentAssignment.handleAssignModal}
-                disabled={!isAssignAllowed}
+                disabled={!isAssignAllowed && !isRemoveAllowed}
                 title="Assign Environments"
               />
             </TableRightActionHeader>
@@ -315,9 +315,12 @@ const EnvironmentTable: React.FC<EnvironmentTableProps> = ({
         emptyStateIcon={<EnvironmentIcon height="5rem" width="5rem" fill={'#808080'} />}
         handleAssignablePage={environmentAssignment.handleAssignablePage}
         handleAssignedPage={environmentAssignment.handleAssignedPage}
-        originalLeftCount={environmentAssignment.data?.length || 0}
-        originalRightCount={environmentsOfWorkspace?.totalCount || 0}
+        originalLeftCount={environmentAssignment.availableTotalCount}
+        originalRightCount={environmentAssignment.assignedTotalCount}
         onAssign={environmentAssignment.handleAssign}
+        saveStatus={environmentAssignment.saveStatus}
+        unconfirmedUndo={environmentAssignment.unconfirmedUndo}
+        retryLoad={environmentAssignment.retryLoad}
         disableTransfer={environmentAssignment.disableTransferButton}
         helpText={`Assign Environments to ${workspaceName}`}
         isAssignAllowed={isAssignAllowed}

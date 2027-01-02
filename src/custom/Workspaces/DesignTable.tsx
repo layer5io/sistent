@@ -238,7 +238,7 @@ const DesignTable: React.FC<DesignTableProps> = ({
         />
         <L5EditIcon
           onClick={designAssignment.handleAssignModal}
-          disabled={!isAssignAllowed}
+          disabled={!isAssignAllowed && !isRemoveAllowed}
           title="Assign Designs"
         />
       </Box>
@@ -279,9 +279,12 @@ const DesignTable: React.FC<DesignTableProps> = ({
         emptyStateIcon={<DesignIcon height="5rem" width="5rem" secondaryFill={'#808080'} />}
         handleAssignablePage={designAssignment.handleAssignablePage}
         handleAssignedPage={designAssignment.handleAssignedPage}
-        originalLeftCount={designAssignment.data?.length || 0}
-        originalRightCount={designAssignment.assignedItems?.length || 0}
+        originalLeftCount={designAssignment.availableTotalCount}
+        originalRightCount={designAssignment.assignedTotalCount}
         onAssign={designAssignment.handleAssign}
+        saveStatus={designAssignment.saveStatus}
+        unconfirmedUndo={designAssignment.unconfirmedUndo}
+        retryLoad={designAssignment.retryLoad}
         disableTransfer={designAssignment.disableTransferButton}
         helpText={`Assign Designs to ${workspaceName}`}
         isAssignAllowed={isAssignAllowed}

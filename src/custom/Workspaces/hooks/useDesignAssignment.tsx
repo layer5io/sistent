@@ -1,13 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-
-interface AddedAndRemovedDesigns {
-  addedDesignsIds: string[];
-  removedDesignsIds: string[];
-}
+import useAssignmentEditor, {
+  useAssignmentPages,
+  useAssignmentResult
+} from './useAssignmentEditor';
 
 interface useDesignAssignmentProps {
   workspaceId: string;
@@ -24,137 +23,94 @@ const useDesignAssignment = ({
   useUnassignDesignFromWorkspaceMutation,
   isDesignsVisible
 }: useDesignAssignmentProps): AssignmentHookResult<Pattern> => {
-  const [designsPage, setDesignsPage] = useState<number>(0);
-  const [designsData, setDesignsData] = useState<Pattern[]>([]);
-  const designsPageSize = 25;
-  const [designsOfWorkspacePage, setDesignsOfWorkspacePage] = useState<number>(0);
-  const [workspaceDesignsData, setWorkspaceDesignsData] = useState<Pattern[]>([]);
-  const [assignDesignModal, setAssignDesignModal] = useState<boolean>(false);
-  const [skipDesigns, setSkipDesigns] = useState<boolean>(true);
-  const [disableTransferButton, setDisableTransferButton] = useState<boolean>(true);
-  const [assignedDesigns, setAssignedDesigns] = useState<Pattern[]>([]);
-
-  const { data: designs } = useGetDesignsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: designsPage,
-      pagesize: designsPageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipDesigns || !isDesignsVisible
-    }
-  );
-
-  const { data: designsOfWorkspace } = useGetDesignsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: designsOfWorkspacePage,
-      pagesize: designsPageSize
-    }),
-    {
-      skip: skipDesigns || !isDesignsVisible
-    }
-  );
-
+  const available = useAssignmentPages<Pattern>();
+  const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
+  const {
+    getEditor,
+    availablePage,
+    assignedPage,
+    reconcileAvailable,
+    reconcileAssigned,
+    skipQueries,
+    isActivityOccurred
+  } = useAssignmentEditor({
+    available,
+    assigned,
+    assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
+    unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap()
+  });
+
+  const skip = skipQueries || !isDesignsVisible;
+  const designsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const designsQuery = useGetDesignsOfWorkspaceQuery(designsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: designs,
+    fresh: designsFresh,
+    retry: retryAvailable,
+    replacing: replacingAvailable,
+    refetch: refetchAvailable
+  } = useAssignmentResult(designsQuery, designsArgs, availablePage, skip, available.restartedAt);
+
+  const designsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const designsOfWorkspaceQuery = useGetDesignsOfWorkspaceQuery(designsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: designsOfWorkspace,
+    fresh: designsOfWorkspaceFresh,
+    retry: retryAssigned,
+    replacing: replacingAssigned,
+    refetch: refetchAssigned
+  } = useAssignmentResult(
+    designsOfWorkspaceQuery,
+    designsOfWorkspaceArgs,
+    assignedPage,
+    skip,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
-    const designsDataRtk = designs?.designs ? designs.designs : [];
-    setDesignsData((prevData) => [...prevData, ...designsDataRtk]);
-  }, [designs]);
+    if (skip) return;
+    if (!designs?.designs) return available.waitForPrefix();
+    available.replace(
+      designs.designs,
+      designs.totalCount,
+      designsFresh,
+      reconcileAvailable,
+      replacingAvailable,
+      refetchAvailable
+    );
+  }, [designs, designsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
-    const designsOfWorkspaceDataRtk = designsOfWorkspace?.designs ? designsOfWorkspace.designs : [];
-    setWorkspaceDesignsData((prevData) => [...prevData, ...designsOfWorkspaceDataRtk]);
-  }, [designsOfWorkspace]);
-
-  const handleAssignDesignModal = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignDesignModal(true);
-    setSkipDesigns(false);
-  };
-
-  const handleAssignDesignModalClose = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignDesignModal(false);
-    setSkipDesigns(true);
-  };
-
-  const handleAssignablePageDesign = (): void => {
-    const pagesCount = Math.ceil(Number(designs?.totalCount) / designsPageSize);
-    if (designsPage < pagesCount - 1) {
-      setDesignsPage((prevDesignsPage) => prevDesignsPage + 1);
-    }
-  };
-
-  const handleAssignedPageDesign = (): void => {
-    const pagesCount = Math.ceil(Number(designsOfWorkspace?.totalCount) / designsPageSize);
-    if (designsOfWorkspacePage < pagesCount - 1) {
-      setDesignsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  const getAddedAndRemovedDesigns = (allAssignedDesigns: Pattern[]): AddedAndRemovedDesigns => {
-    const originalDesignsIds = workspaceDesignsData.map((design) => design.id);
-    const updatedDesignsIds = allAssignedDesigns.map((design) => design.id);
-
-    const addedDesignsIds = updatedDesignsIds.filter((id) => !originalDesignsIds.includes(id));
-    const removedDesignsIds = originalDesignsIds.filter((id) => !updatedDesignsIds.includes(id));
-
-    return { addedDesignsIds, removedDesignsIds };
-  };
-
-  const isDesignsActivityOccurred = (allAssignedDesigns: Pattern[]): boolean => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(allAssignedDesigns);
-    return addedDesignsIds.length > 0 || removedDesignsIds.length > 0;
-  };
-
-  const handleAssignDesigns = async (): Promise<void> => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(assignedDesigns);
-
-    addedDesignsIds.map((id) =>
-      assignDesignToWorkspace({
-        workspaceId,
-        designId: id
-      }).unwrap()
+    if (skip) return;
+    if (!designsOfWorkspace?.designs) return assigned.waitForPrefix();
+    assigned.replace(
+      designsOfWorkspace.designs,
+      designsOfWorkspace.totalCount,
+      designsOfWorkspaceFresh,
+      reconcileAssigned,
+      replacingAssigned,
+      refetchAssigned
     );
+  }, [designsOfWorkspace, designsOfWorkspaceFresh, replacingAssigned, skip]);
 
-    removedDesignsIds.map((id) =>
-      unassignDesignFromWorkspace({
-        workspaceId,
-        designId: id
-      }).unwrap()
-    );
-
-    setDesignsData([]);
-    setWorkspaceDesignsData([]);
-    setDesignsPage(0);
-    setDesignsOfWorkspacePage(0);
-    handleAssignDesignModalClose();
-  };
-
-  const handleAssignDesignsData = (updatedAssignedData: Pattern[]): void => {
-    const { addedDesignsIds, removedDesignsIds } = getAddedAndRemovedDesigns(updatedAssignedData);
-    setDisableTransferButton(!(addedDesignsIds.length > 0 || removedDesignsIds.length > 0));
-    setAssignedDesigns(updatedAssignedData);
-  };
-
-  return {
-    data: designsData,
-    workspaceData: workspaceDesignsData,
-    assignModal: assignDesignModal,
-    handleAssignModal: handleAssignDesignModal,
-    handleAssignModalClose: handleAssignDesignModalClose,
-    handleAssignablePage: handleAssignablePageDesign,
-    handleAssignedPage: handleAssignedPageDesign,
-    handleAssign: handleAssignDesigns,
-    handleAssignData: handleAssignDesignsData,
-    isActivityOccurred: isDesignsActivityOccurred,
-    disableTransferButton,
-    assignedItems: assignedDesigns
-  };
+  return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };
 
 export default useDesignAssignment;

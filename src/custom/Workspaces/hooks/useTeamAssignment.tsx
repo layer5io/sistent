@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Team } from '../types';
+import useAssignmentEditor, {
+  useAssignmentPages,
+  useAssignmentResult
+} from './useAssignmentEditor';
 
 interface UseTeamAssignmentProps {
   workspaceId: string;
@@ -18,133 +22,93 @@ const useTeamAssignment = ({
   useUnassignTeamFromWorkspaceMutation,
   isTeamsVisible
 }: UseTeamAssignmentProps): AssignmentHookResult<Team> => {
-  const [teamsPage, setTeamsPage] = useState<number>(0);
-  const [teamsData, setTeamsData] = useState<Team[]>([]);
-  const teamsPageSize = 25;
-  const [teamsOfWorkspacePage, setTeamsOfWorkspacePage] = useState<number>(0);
-  const [workspaceTeamsData, setWorkspaceTeamsData] = useState<Team[]>([]);
-  const [assignTeamModal, setAssignTeamModal] = useState<boolean>(false);
-  const [skipTeams, setSkipTeams] = useState<boolean>(true);
+  const available = useAssignmentPages<Team>();
+  const assigned = useAssignmentPages<Team>();
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
-  const [disableTransferButton, setDisableTransferButton] = useState<boolean>(true);
-  const [assignedTeams, setAssignedTeams] = useState<Team[]>([]);
+  const {
+    getEditor,
+    availablePage,
+    assignedPage,
+    reconcileAvailable,
+    reconcileAssigned,
+    skipQueries
+  } = useAssignmentEditor({
+    available,
+    assigned,
+    assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
+    unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap()
+  });
 
-  const { data: teams } = useGetTeamsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: teamsPage,
-      pagesize: teamsPageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipTeams || !isTeamsVisible
-    }
-  );
+  const skip = skipQueries || !isTeamsVisible;
+  const teamsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const teamsQuery = useGetTeamsOfWorkspaceQuery(teamsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: teams,
+    fresh: teamsFresh,
+    retry: retryAvailable,
+    replacing: replacingAvailable,
+    refetch: refetchAvailable
+  } = useAssignmentResult(teamsQuery, teamsArgs, availablePage, skip, available.restartedAt);
 
-  const { data: teamsOfWorkspace } = useGetTeamsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: teamsOfWorkspacePage,
-      pagesize: teamsPageSize
-    }),
-    {
-      skip: skipTeams || !isTeamsVisible
-    }
+  const teamsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const teamsOfWorkspaceQuery = useGetTeamsOfWorkspaceQuery(teamsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: teamsOfWorkspace,
+    fresh: teamsOfWorkspaceFresh,
+    retry: retryAssigned,
+    replacing: replacingAssigned,
+    refetch: refetchAssigned
+  } = useAssignmentResult(
+    teamsOfWorkspaceQuery,
+    teamsOfWorkspaceArgs,
+    assignedPage,
+    skip,
+    assigned.restartedAt
   );
 
   useEffect(() => {
-    const teamsDataRtk = teams?.teams ? teams.teams : [];
-    setTeamsData((prevData) => [...prevData, ...teamsDataRtk]);
-  }, [teams]);
+    if (skip) return;
+    if (!teams?.teams) return available.waitForPrefix();
+    available.replace(
+      teams.teams,
+      teams.totalCount,
+      teamsFresh,
+      reconcileAvailable,
+      replacingAvailable,
+      refetchAvailable
+    );
+  }, [teams, teamsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
-    const teamsOfWorkspaceDataRtk = teamsOfWorkspace?.teams ? teamsOfWorkspace.teams : [];
-    setWorkspaceTeamsData((prevData) => [...prevData, ...teamsOfWorkspaceDataRtk]);
-  }, [teamsOfWorkspace]);
-
-  const handleAssignTeamModal = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setAssignTeamModal(true);
-    setSkipTeams(false);
-  };
-
-  const handleAssignTeamModalClose = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setAssignTeamModal(false);
-    setSkipTeams(true);
-  };
-
-  const handleAssignablePageTeam = () => {
-    const pagesCount = Math.ceil(Number(teams?.totalCount) / teamsPageSize);
-    if (teamsPage < pagesCount - 1) {
-      setTeamsPage((prevTeamsPage) => prevTeamsPage + 1);
-    }
-  };
-
-  const handleAssignedPageTeam = () => {
-    const pagesCount = Math.ceil(Number(teamsOfWorkspace?.totalCount) / teamsPageSize);
-
-    if (teamsOfWorkspacePage < pagesCount - 1) {
-      setTeamsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  const handleAssignTeams = () => {
-    const { addedTeamsIds, removedTeamsIds } = getAddedAndRemovedTeams(assignedTeams);
-
-    addedTeamsIds.map((id) =>
-      assignTeamToWorkspace({
-        workspaceId,
-        teamId: id
-      }).unwrap()
+    if (skip) return;
+    if (!teamsOfWorkspace?.teams) return assigned.waitForPrefix();
+    assigned.replace(
+      teamsOfWorkspace.teams,
+      teamsOfWorkspace.totalCount,
+      teamsOfWorkspaceFresh,
+      reconcileAssigned,
+      replacingAssigned,
+      refetchAssigned
     );
+  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, replacingAssigned, skip]);
 
-    removedTeamsIds.map((id) =>
-      unassignTeamFromWorkspace({
-        workspaceId,
-        teamId: id
-      }).unwrap()
-    );
-
-    setTeamsData([]);
-    setWorkspaceTeamsData([]);
-    handleAssignTeamModalClose();
-  };
-
-  const getAddedAndRemovedTeams = (allAssignedTeams: Team[]) => {
-    const originalTeamsIds = workspaceTeamsData.map((team) => team.id);
-    const updatedTeamsIds = allAssignedTeams.map((team) => team.id);
-
-    const addedTeamsIds = updatedTeamsIds.filter((id) => !originalTeamsIds.includes(id));
-    const removedTeamsIds = originalTeamsIds.filter((id) => !updatedTeamsIds.includes(id));
-
-    return { addedTeamsIds, removedTeamsIds };
-  };
-
-  const handleAssignTeamsData = (updatedAssignedData: Team[]) => {
-    const { addedTeamsIds, removedTeamsIds } = getAddedAndRemovedTeams(updatedAssignedData);
-    if (addedTeamsIds.length > 0 || removedTeamsIds.length > 0) {
-      setDisableTransferButton(false);
-    } else {
-      setDisableTransferButton(true);
-    }
-    setAssignedTeams(updatedAssignedData);
-  };
-
-  return {
-    data: teamsData,
-    workspaceData: workspaceTeamsData,
-    assignModal: assignTeamModal,
-    handleAssignModal: handleAssignTeamModal,
-    handleAssignModalClose: handleAssignTeamModalClose,
-    handleAssignablePage: handleAssignablePageTeam,
-    handleAssignedPage: handleAssignedPageTeam,
-    handleAssign: handleAssignTeams,
-    handleAssignData: handleAssignTeamsData,
-    disableTransferButton,
-    assignedItems: assignedTeams
-  };
+  return getEditor(retryAvailable, retryAssigned);
 };
 
 export default useTeamAssignment;

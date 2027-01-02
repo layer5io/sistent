@@ -13,18 +13,33 @@ export type CanonicalWorkspace = WorkspaceComponents['schemas']['Workspace'];
 export type CanonicalEnvironment = EnvironmentComponents['schemas']['Environment'];
 export type CanonicalTeam = TeamComponents['schemas']['Team'];
 
+export type AssignmentSaveStatus = 'idle' | 'saving' | 'error';
+
+/**
+ * The available and assigned totals include staged moves and unloaded rows.
+ * Either total can be Infinity while its count is unknown, paging is paused,
+ * or its pages are inconsistent. This keeps bulk moves disabled on that side.
+ */
 export interface AssignmentHookResult<T> {
   data: T[];
   workspaceData: T[];
+  availableTotalCount: number;
+  assignedTotalCount: number;
   assignModal: boolean;
   handleAssignModal: (e?: React.MouseEvent) => void;
   handleAssignModalClose: (e?: React.MouseEvent) => void;
   handleAssignablePage: () => void;
   handleAssignedPage: () => void;
+  /** Save closes the editor after all writes succeed. A failed batch keeps the draft open for editing and retry. */
   handleAssign: () => void;
   handleAssignData: (data: T[]) => void;
   isActivityOccurred?: (allItems: T[]) => boolean;
   disableTransferButton: boolean;
+  saveStatus?: AssignmentSaveStatus;
+  /** Save is blocked until a list confirms the outcome of a write the user has since undone. */
+  unconfirmedUndo?: boolean;
+  /** Retries failed list reads while preserving staged moves. */
+  retryLoad?: () => void;
   assignedItems: T[];
 }
 

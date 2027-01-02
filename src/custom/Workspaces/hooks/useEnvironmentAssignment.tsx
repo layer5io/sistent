@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Environment } from '../types';
+import useAssignmentEditor, {
+  useAssignmentPages,
+  useAssignmentResult
+} from './useAssignmentEditor';
 
 interface UseEnvironmentAssignmentProps {
   workspaceId: string;
@@ -18,146 +22,104 @@ const useEnvironmentAssignment = ({
   useUnassignEnvironmentFromWorkspaceMutation,
   isEnvironmentsVisible
 }: UseEnvironmentAssignmentProps): AssignmentHookResult<Environment> => {
-  const [environmentsPage, setEnvironmentsPage] = useState<number>(0);
-  const [environmentsData, setEnvironmentsData] = useState<Environment[]>([]);
-  const environmentsPageSize = 25;
-  const [environmentsOfWorkspacePage, setEnvironmentsOfWorkspacePage] = useState<number>(0);
-  const [workspaceEnvironmentsData, setWorkspaceEnvironmentsData] = useState<Environment[]>([]);
-  const [assignEnvironmentModal, setAssignEnvironmentModal] = useState<boolean>(false);
-  const [skipEnvironments, setSkipEnvironments] = useState<boolean>(true);
-  const [disableTransferButton, setDisableTransferButton] = useState<boolean>(true);
-  const [assignedEnvironments, setAssignedEnvironments] = useState<Environment[]>([]);
-
-  const { data: environments } = useGetEnvironmentsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: environmentsPage,
-      pagesize: environmentsPageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipEnvironments || !isEnvironmentsVisible
-    }
-  );
-
-  const { data: environmentsOfWorkspace } = useGetEnvironmentsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: environmentsOfWorkspacePage,
-      pagesize: environmentsPageSize
-    }),
-    {
-      skip: skipEnvironments || !isEnvironmentsVisible
-    }
-  );
-
+  const available = useAssignmentPages<Environment>();
+  const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
+  const {
+    getEditor,
+    availablePage,
+    assignedPage,
+    reconcileAvailable,
+    reconcileAssigned,
+    skipQueries
+  } = useAssignmentEditor({
+    available,
+    assigned,
+    assign: (environmentId) =>
+      assignEnvironmentToWorkspace({ workspaceId, environmentId }).unwrap(),
+    unassign: (environmentId) =>
+      unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap()
+  });
+
+  const skip = skipQueries || !isEnvironmentsVisible;
+  const environmentsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const environmentsQuery = useGetEnvironmentsOfWorkspaceQuery(environmentsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: environments,
+    fresh: environmentsFresh,
+    retry: retryAvailable,
+    replacing: replacingAvailable,
+    refetch: refetchAvailable
+  } = useAssignmentResult(
+    environmentsQuery,
+    environmentsArgs,
+    availablePage,
+    skip,
+    available.restartedAt
+  );
+
+  const environmentsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const environmentsOfWorkspaceQuery = useGetEnvironmentsOfWorkspaceQuery(
+    environmentsOfWorkspaceArgs,
+    {
+      refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
+      skip
+    }
+  );
+  const {
+    data: environmentsOfWorkspace,
+    fresh: environmentsOfWorkspaceFresh,
+    retry: retryAssigned,
+    replacing: replacingAssigned,
+    refetch: refetchAssigned
+  } = useAssignmentResult(
+    environmentsOfWorkspaceQuery,
+    environmentsOfWorkspaceArgs,
+    assignedPage,
+    skip,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
-    const environmentsDataRtk = environments?.environments ? environments.environments : [];
-    setEnvironmentsData((prevData) => [...prevData, ...environmentsDataRtk]);
-  }, [environments]);
+    if (skip) return;
+    if (!environments?.environments) return available.waitForPrefix();
+    available.replace(
+      environments.environments,
+      environments.totalCount,
+      environmentsFresh,
+      reconcileAvailable,
+      replacingAvailable,
+      refetchAvailable
+    );
+  }, [environments, environmentsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
-    const environmentsOfWorkspaceDataRtk = environmentsOfWorkspace?.environments
-      ? environmentsOfWorkspace.environments
-      : [];
-    setWorkspaceEnvironmentsData((prevData) => [...prevData, ...environmentsOfWorkspaceDataRtk]);
-  }, [environmentsOfWorkspace]);
-
-  const handleAssignEnvironmentModal = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setAssignEnvironmentModal(true);
-    setSkipEnvironments(false);
-  };
-
-  const handleAssignEnvironmentModalClose = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setAssignEnvironmentModal(false);
-    setSkipEnvironments(true);
-  };
-
-  const handleAssignablePageEnvironment = () => {
-    const pagesCount = Math.ceil(Number(environments?.totalCount) / environmentsPageSize);
-    if (environmentsPage < pagesCount - 1) {
-      setEnvironmentsPage((prevEnvironmentsPage) => prevEnvironmentsPage + 1);
-    }
-  };
-
-  const handleAssignedPageEnvironment = () => {
-    const pagesCount = Math.ceil(
-      Number(environmentsOfWorkspace?.totalCount) / environmentsPageSize
+    if (skip) return;
+    if (!environmentsOfWorkspace?.environments) return assigned.waitForPrefix();
+    assigned.replace(
+      environmentsOfWorkspace.environments,
+      environmentsOfWorkspace.totalCount,
+      environmentsOfWorkspaceFresh,
+      reconcileAssigned,
+      replacingAssigned,
+      refetchAssigned
     );
-    if (environmentsOfWorkspacePage < pagesCount - 1) {
-      setEnvironmentsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
+  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, replacingAssigned, skip]);
 
-  const getAddedAndRemovedEnvironments = (allAssignedEnvironments: Environment[]) => {
-    const originalEnvironmentsIds = workspaceEnvironmentsData.map((env) => env.id);
-    const updatedEnvironmentsIds = allAssignedEnvironments.map((env) => env.id);
-
-    const addedEnvironmentsIds = updatedEnvironmentsIds.filter(
-      (id) => !originalEnvironmentsIds.includes(id)
-    );
-    const removedEnvironmentsIds = originalEnvironmentsIds.filter(
-      (id) => !updatedEnvironmentsIds.includes(id)
-    );
-
-    return { addedEnvironmentsIds, removedEnvironmentsIds };
-  };
-
-  const handleAssignEnvironments = async () => {
-    const { addedEnvironmentsIds, removedEnvironmentsIds } =
-      getAddedAndRemovedEnvironments(assignedEnvironments);
-
-    addedEnvironmentsIds.map((id) =>
-      assignEnvironmentToWorkspace({
-        workspaceId,
-        environmentId: id
-      }).unwrap()
-    );
-
-    removedEnvironmentsIds.map((id) =>
-      unassignEnvironmentFromWorkspace({
-        workspaceId,
-        environmentId: id
-      }).unwrap()
-    );
-
-    setEnvironmentsData([]);
-    setWorkspaceEnvironmentsData([]);
-    setEnvironmentsPage(0);
-    setEnvironmentsOfWorkspacePage(0);
-    handleAssignEnvironmentModalClose();
-  };
-
-  const handleAssignEnvironmentsData = (updatedAssignedData: Environment[]) => {
-    const { addedEnvironmentsIds, removedEnvironmentsIds } =
-      getAddedAndRemovedEnvironments(updatedAssignedData);
-    if (addedEnvironmentsIds.length > 0 || removedEnvironmentsIds.length > 0) {
-      setDisableTransferButton(false);
-    } else {
-      setDisableTransferButton(true);
-    }
-
-    setAssignedEnvironments(updatedAssignedData);
-  };
-
-  return {
-    data: environmentsData,
-    workspaceData: workspaceEnvironmentsData,
-    assignModal: assignEnvironmentModal,
-    handleAssignModal: handleAssignEnvironmentModal,
-    handleAssignModalClose: handleAssignEnvironmentModalClose,
-    handleAssignablePage: handleAssignablePageEnvironment,
-    handleAssignedPage: handleAssignedPageEnvironment,
-    handleAssign: handleAssignEnvironments,
-    handleAssignData: handleAssignEnvironmentsData,
-    disableTransferButton,
-    assignedItems: assignedEnvironments
-  };
+  return getEditor(retryAvailable, retryAssigned);
 };
 
 export default useEnvironmentAssignment;

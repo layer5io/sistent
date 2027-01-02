@@ -1,15 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
 import type { components } from '@meshery/schemas/constructs/v1beta1/view/View';
+import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
+import useAssignmentEditor, {
+  useAssignmentPages,
+  useAssignmentResult
+} from './useAssignmentEditor';
 
 type MesheryViewWithLocation = components['schemas']['MesheryViewWithLocation'];
 
-interface AddedAndRemovedViews {
-  addedviewsIds: string[];
-  removedviewsIds: string[];
-}
+const selectableView = (view: MesheryViewWithLocation) => typeof view.id === 'string';
 
 interface useViewAssignmentProps {
   workspaceId: string;
@@ -26,139 +27,94 @@ const useViewAssignment = ({
   useUnassignViewFromWorkspaceMutation,
   isViewsVisible
 }: useViewAssignmentProps): AssignmentHookResult<MesheryViewWithLocation> => {
-  const [viewsPage, setviewsPage] = useState<number>(0);
-  const [viewsData, setviewsData] = useState<MesheryViewWithLocation[]>([]);
-  const viewsPageSize = 25;
-  const [viewsOfWorkspacePage, setviewsOfWorkspacePage] = useState<number>(0);
-  const [workspaceviewsData, setWorkspaceviewsData] = useState<MesheryViewWithLocation[]>([]);
-  const [assignviewModal, setAssignviewModal] = useState<boolean>(false);
-  const [skipviews, setSkipviews] = useState<boolean>(true);
-  const [disableTransferButton, setDisableTransferButton] = useState<boolean>(true);
-  const [assignedviews, setAssignedviews] = useState<MesheryViewWithLocation[]>([]);
-
-  const { data: views } = useGetViewsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: viewsPage,
-      pagesize: viewsPageSize,
-      filter: '{"assigned":false}'
-    }),
-    {
-      skip: skipviews || !isViewsVisible
-    }
-  );
-
-  const { data: viewsOfWorkspace } = useGetViewsOfWorkspaceQuery(
-    withDefaultPageArgs({
-      workspaceId,
-      page: viewsOfWorkspacePage,
-      pagesize: viewsPageSize
-    }),
-    {
-      skip: skipviews || !isViewsVisible
-    }
-  );
-
+  const available = useAssignmentPages(selectableView);
+  const assigned = useAssignmentPages(selectableView);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
+  const {
+    getEditor,
+    availablePage,
+    assignedPage,
+    reconcileAvailable,
+    reconcileAssigned,
+    skipQueries,
+    isActivityOccurred
+  } = useAssignmentEditor({
+    available,
+    assigned,
+    assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
+    unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap()
+  });
+
+  const skip = skipQueries || !isViewsVisible;
+  const viewsArgs = withDefaultPageArgs({
+    workspaceId,
+    page: available.page,
+    pagesize: available.pageSize,
+    filter: '{"assigned":false}'
+  });
+  const viewsQuery = useGetViewsOfWorkspaceQuery(viewsArgs, {
+    refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: views,
+    fresh: viewsFresh,
+    retry: retryAvailable,
+    replacing: replacingAvailable,
+    refetch: refetchAvailable
+  } = useAssignmentResult(viewsQuery, viewsArgs, availablePage, skip, available.restartedAt);
+
+  const viewsOfWorkspaceArgs = withDefaultPageArgs({
+    workspaceId,
+    page: assigned.page,
+    pagesize: assigned.pageSize
+  });
+  const viewsOfWorkspaceQuery = useGetViewsOfWorkspaceQuery(viewsOfWorkspaceArgs, {
+    refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
+    skip
+  });
+  const {
+    data: viewsOfWorkspace,
+    fresh: viewsOfWorkspaceFresh,
+    retry: retryAssigned,
+    replacing: replacingAssigned,
+    refetch: refetchAssigned
+  } = useAssignmentResult(
+    viewsOfWorkspaceQuery,
+    viewsOfWorkspaceArgs,
+    assignedPage,
+    skip,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
-    const viewsDataRtk: MesheryViewWithLocation[] = views?.views ? views.views : [];
-    const viewsWithId = viewsDataRtk.filter((view) => typeof view.id === 'string');
-    setviewsData((prevData) => [...prevData, ...viewsWithId]);
-  }, [views]);
+    if (skip) return;
+    if (!views?.views) return available.waitForPrefix();
+    available.replace(
+      views.views,
+      views.totalCount,
+      viewsFresh,
+      reconcileAvailable,
+      replacingAvailable,
+      refetchAvailable
+    );
+  }, [views, viewsFresh, replacingAvailable, skip]);
 
   useEffect(() => {
-    const viewsOfWorkspaceDataRtk: MesheryViewWithLocation[] = viewsOfWorkspace?.views ? viewsOfWorkspace.views : [];
-    const viewsWithId = viewsOfWorkspaceDataRtk.filter((view) => typeof view.id === 'string');
-    setWorkspaceviewsData((prevData) => [...prevData, ...viewsWithId]);
-  }, [viewsOfWorkspace]);
-
-  const handleAssignviewModal = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignviewModal(true);
-    setSkipviews(false);
-  };
-
-  const handleAssignviewModalClose = (e?: React.MouseEvent): void => {
-    e?.stopPropagation();
-    setAssignviewModal(false);
-    setSkipviews(true);
-  };
-
-  const handleAssignablePageview = (): void => {
-    const pagesCount = Math.ceil(Number(views?.totalCount) / viewsPageSize);
-    if (viewsPage < pagesCount - 1) {
-      setviewsPage((prevviewsPage) => prevviewsPage + 1);
-    }
-  };
-
-  const handleAssignedPageview = (): void => {
-    const pagesCount = Math.ceil(Number(viewsOfWorkspace?.totalCount) / viewsPageSize);
-    if (viewsOfWorkspacePage < pagesCount - 1) {
-      setviewsOfWorkspacePage((prevPage) => prevPage + 1);
-    }
-  };
-
-  const getAddedAndRemovedviews = (allAssignedviews: MesheryViewWithLocation[]): AddedAndRemovedViews => {
-    const originalviewsIds = workspaceviewsData.map((view) => view.id).filter((id): id is string => typeof id === 'string');
-    const updatedviewsIds = allAssignedviews.map((view) => view.id).filter((id): id is string => typeof id === 'string');
-
-    const addedviewsIds = updatedviewsIds.filter((id) => !originalviewsIds.includes(id));
-    const removedviewsIds = originalviewsIds.filter((id) => !updatedviewsIds.includes(id));
-
-    return { addedviewsIds, removedviewsIds };
-  };
-
-  const isViewsActivityOccurred = (allViews: MesheryViewWithLocation[]): boolean => {
-    const { addedviewsIds, removedviewsIds } = getAddedAndRemovedviews(allViews);
-    return addedviewsIds.length > 0 || removedviewsIds.length > 0;
-  };
-
-  const handleAssignviews = async (): Promise<void> => {
-    const { addedviewsIds, removedviewsIds } = getAddedAndRemovedviews(assignedviews);
-
-    addedviewsIds.map((id) =>
-      assignviewToWorkspace({
-        workspaceId,
-        viewId: id
-      }).unwrap()
+    if (skip) return;
+    if (!viewsOfWorkspace?.views) return assigned.waitForPrefix();
+    assigned.replace(
+      viewsOfWorkspace.views,
+      viewsOfWorkspace.totalCount,
+      viewsOfWorkspaceFresh,
+      reconcileAssigned,
+      replacingAssigned,
+      refetchAssigned
     );
+  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, replacingAssigned, skip]);
 
-    removedviewsIds.map((id) =>
-      unassignviewFromWorkspace({
-        workspaceId,
-        viewId: id
-      }).unwrap()
-    );
-
-    setviewsData([]);
-    setWorkspaceviewsData([]);
-    setviewsPage(0);
-    setviewsOfWorkspacePage(0);
-    handleAssignviewModalClose();
-  };
-
-  const handleAssignviewsData = (updatedAssignedData: MesheryViewWithLocation[]): void => {
-    const { addedviewsIds, removedviewsIds } = getAddedAndRemovedviews(updatedAssignedData);
-    setDisableTransferButton(!(addedviewsIds.length > 0 || removedviewsIds.length > 0));
-    setAssignedviews(updatedAssignedData);
-  };
-
-  return {
-    data: viewsData,
-    workspaceData: workspaceviewsData,
-    assignModal: assignviewModal,
-    handleAssignModal: handleAssignviewModal,
-    handleAssignModalClose: handleAssignviewModalClose,
-    handleAssignablePage: handleAssignablePageview,
-    handleAssignedPage: handleAssignedPageview,
-    handleAssign: handleAssignviews,
-    isActivityOccurred: isViewsActivityOccurred,
-    handleAssignData: handleAssignviewsData,
-    disableTransferButton,
-    assignedItems: assignedviews
-  };
+  return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };
 
 export default useViewAssignment;
