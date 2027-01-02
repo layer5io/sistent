@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react';
 import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
+import useAssignmentEditor, {
+  currentAssignmentData,
+  useAssignmentPages
+} from './useAssignmentEditor';
 
 interface useDesignAssignmentProps {
   workspaceId: string;
@@ -21,19 +24,19 @@ const useDesignAssignment = ({
   isDesignsVisible
 }: useDesignAssignmentProps): AssignmentHookResult<Pattern> => {
   const [designsPage, setDesignsPage] = useState<number>(0);
-  const [designsData, setDesignsData] = useState<Pattern[]>([]);
+  const available = useAssignmentPages<Pattern>();
   const designsPageSize = 25;
   const [designsOfWorkspacePage, setDesignsOfWorkspacePage] = useState<number>(0);
-  const [workspaceDesignsData, setWorkspaceDesignsData] = useState<Pattern[]>([]);
+  const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
   const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    workspaceData: workspaceDesignsData,
+    workspaceData: assigned.items,
     assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
     unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap(),
     reset: () => {
-      setDesignsData([]);
-      setWorkspaceDesignsData([]);
+      available.clear();
+      assigned.clear();
       setDesignsPage(0);
       setDesignsOfWorkspacePage(0);
     }
@@ -66,12 +69,12 @@ const useDesignAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;
-    setDesignsData((prev) => [...prev, ...designs.designs]);
+    available.replace(designsPage, designs.designs);
   }, [designs, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !designsOfWorkspace?.designs) return;
-    setWorkspaceDesignsData((prev) => [...prev, ...designsOfWorkspace.designs]);
+    assigned.replace(designsOfWorkspacePage, designsOfWorkspace.designs);
   }, [designsOfWorkspace, skipQueries]);
 
   const handleAssignablePageDesign = (): void => {
@@ -91,8 +94,8 @@ const useDesignAssignment = ({
   return {
     ...editor,
     isActivityOccurred,
-    data: designsData,
-    workspaceData: workspaceDesignsData,
+    data: available.items,
+    workspaceData: assigned.items,
     handleAssignablePage: handleAssignablePageDesign,
     handleAssignedPage: handleAssignedPageDesign
   };

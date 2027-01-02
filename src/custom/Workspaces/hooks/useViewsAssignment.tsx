@@ -3,7 +3,10 @@ import type { components } from '@meshery/schemas/constructs/v1beta1/view/View';
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
-import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
+import useAssignmentEditor, {
+  currentAssignmentData,
+  useAssignmentPages
+} from './useAssignmentEditor';
 
 type MesheryViewWithLocation = components['schemas']['MesheryViewWithLocation'];
 
@@ -23,19 +26,19 @@ const useViewAssignment = ({
   isViewsVisible
 }: useViewAssignmentProps): AssignmentHookResult<MesheryViewWithLocation> => {
   const [viewsPage, setviewsPage] = useState<number>(0);
-  const [viewsData, setviewsData] = useState<MesheryViewWithLocation[]>([]);
+  const available = useAssignmentPages<MesheryViewWithLocation>();
   const viewsPageSize = 25;
   const [viewsOfWorkspacePage, setviewsOfWorkspacePage] = useState<number>(0);
-  const [workspaceviewsData, setWorkspaceviewsData] = useState<MesheryViewWithLocation[]>([]);
+  const assigned = useAssignmentPages<MesheryViewWithLocation>();
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
   const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
-    workspaceData: workspaceviewsData,
+    workspaceData: assigned.items,
     assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
     unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap(),
     reset: () => {
-      setviewsData([]);
-      setWorkspaceviewsData([]);
+      available.clear();
+      assigned.clear();
       setviewsPage(0);
       setviewsOfWorkspacePage(0);
     }
@@ -69,16 +72,19 @@ const useViewAssignment = ({
   useEffect(() => {
     if (skipQueries || !views?.views) return;
     const items: MesheryViewWithLocation[] = views.views;
-    setviewsData((prev) => [...prev, ...items.filter((view) => typeof view.id === 'string')]);
+    available.replace(
+      viewsPage,
+      items.filter((view) => typeof view.id === 'string')
+    );
   }, [views, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !viewsOfWorkspace?.views) return;
     const items: MesheryViewWithLocation[] = viewsOfWorkspace.views;
-    setWorkspaceviewsData((prev) => [
-      ...prev,
-      ...items.filter((view) => typeof view.id === 'string')
-    ]);
+    assigned.replace(
+      viewsOfWorkspacePage,
+      items.filter((view) => typeof view.id === 'string')
+    );
   }, [viewsOfWorkspace, skipQueries]);
 
   const handleAssignablePageview = (): void => {
@@ -98,8 +104,8 @@ const useViewAssignment = ({
   return {
     ...editor,
     isActivityOccurred,
-    data: viewsData,
-    workspaceData: workspaceviewsData,
+    data: available.items,
+    workspaceData: assigned.items,
     handleAssignablePage: handleAssignablePageview,
     handleAssignedPage: handleAssignedPageview
   };

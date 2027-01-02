@@ -2,7 +2,10 @@
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Environment } from '../types';
-import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
+import useAssignmentEditor, {
+  currentAssignmentData,
+  useAssignmentPages
+} from './useAssignmentEditor';
 
 interface UseEnvironmentAssignmentProps {
   workspaceId: string;
@@ -20,21 +23,21 @@ const useEnvironmentAssignment = ({
   isEnvironmentsVisible
 }: UseEnvironmentAssignmentProps): AssignmentHookResult<Environment> => {
   const [environmentsPage, setEnvironmentsPage] = useState<number>(0);
-  const [environmentsData, setEnvironmentsData] = useState<Environment[]>([]);
+  const available = useAssignmentPages<Environment>();
   const environmentsPageSize = 25;
   const [environmentsOfWorkspacePage, setEnvironmentsOfWorkspacePage] = useState<number>(0);
-  const [workspaceEnvironmentsData, setWorkspaceEnvironmentsData] = useState<Environment[]>([]);
+  const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
   const { editor, skipQueries } = useAssignmentEditor({
-    workspaceData: workspaceEnvironmentsData,
+    workspaceData: assigned.items,
     assign: (environmentId) =>
       assignEnvironmentToWorkspace({ workspaceId, environmentId }).unwrap(),
     unassign: (environmentId) =>
       unassignEnvironmentFromWorkspace({ workspaceId, environmentId }).unwrap(),
     reset: () => {
-      setEnvironmentsData([]);
-      setWorkspaceEnvironmentsData([]);
+      available.clear();
+      assigned.clear();
       setEnvironmentsPage(0);
       setEnvironmentsOfWorkspacePage(0);
     }
@@ -67,12 +70,12 @@ const useEnvironmentAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
-    setEnvironmentsData((prev) => [...prev, ...environments.environments]);
+    available.replace(environmentsPage, environments.environments);
   }, [environments, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !environmentsOfWorkspace?.environments) return;
-    setWorkspaceEnvironmentsData((prev) => [...prev, ...environmentsOfWorkspace.environments]);
+    assigned.replace(environmentsOfWorkspacePage, environmentsOfWorkspace.environments);
   }, [environmentsOfWorkspace, skipQueries]);
 
   const handleAssignablePageEnvironment = () => {
@@ -93,8 +96,8 @@ const useEnvironmentAssignment = ({
 
   return {
     ...editor,
-    data: environmentsData,
-    workspaceData: workspaceEnvironmentsData,
+    data: available.items,
+    workspaceData: assigned.items,
     handleAssignablePage: handleAssignablePageEnvironment,
     handleAssignedPage: handleAssignedPageEnvironment
   };

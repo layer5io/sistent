@@ -369,7 +369,7 @@ const WorkspaceViewsTable: React.FC<ViewsTableProps> = ({
           />
           <L5EditIcon
             onClick={viewAssignment.handleAssignModal}
-            disabled={!isAssignAllowed}
+            disabled={!isAssignAllowed && !isRemoveAllowed}
             title="Assign Views"
           />
         </Box>

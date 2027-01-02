@@ -108,8 +108,8 @@ function intersection<T>(a: T[], b: T[]): T[] {
  * @param {Element} props.emptyStateIconRight - Icon for empty state of list right.
  * @param {String} props.emtyStateMessageRight - Message for the empty state of the list right.
  * @param {String} props.transferComponentType - Type of the component transfer (There is two types: chip and other).
- * @param {Boolean} props.leftPermission - Permission to move data from left to right.
- * @param {Boolean} props.rightPermission - Permission to move data from right to left.
+ * @param {Boolean} props.leftPermission - Permission to move items to the left (remove).
+ * @param {Boolean} props.rightPermission - Permission to move items to the right (assign).
  */
 
 function TransferList({

@@ -2,7 +2,10 @@
 import { useEffect, useState } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Team } from '../types';
-import useAssignmentEditor, { currentAssignmentData } from './useAssignmentEditor';
+import useAssignmentEditor, {
+  currentAssignmentData,
+  useAssignmentPages
+} from './useAssignmentEditor';
 
 interface UseTeamAssignmentProps {
   workspaceId: string;
@@ -20,19 +23,19 @@ const useTeamAssignment = ({
   isTeamsVisible
 }: UseTeamAssignmentProps): AssignmentHookResult<Team> => {
   const [teamsPage, setTeamsPage] = useState<number>(0);
-  const [teamsData, setTeamsData] = useState<Team[]>([]);
+  const available = useAssignmentPages<Team>();
   const teamsPageSize = 25;
   const [teamsOfWorkspacePage, setTeamsOfWorkspacePage] = useState<number>(0);
-  const [workspaceTeamsData, setWorkspaceTeamsData] = useState<Team[]>([]);
+  const assigned = useAssignmentPages<Team>();
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
   const { editor, skipQueries } = useAssignmentEditor({
-    workspaceData: workspaceTeamsData,
+    workspaceData: assigned.items,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
     unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap(),
     reset: () => {
-      setTeamsData([]);
-      setWorkspaceTeamsData([]);
+      available.clear();
+      assigned.clear();
       setTeamsPage(0);
       setTeamsOfWorkspacePage(0);
     }
@@ -65,12 +68,12 @@ const useTeamAssignment = ({
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;
-    setTeamsData((prev) => [...prev, ...teams.teams]);
+    available.replace(teamsPage, teams.teams);
   }, [teams, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !teamsOfWorkspace?.teams) return;
-    setWorkspaceTeamsData((prev) => [...prev, ...teamsOfWorkspace.teams]);
+    assigned.replace(teamsOfWorkspacePage, teamsOfWorkspace.teams);
   }, [teamsOfWorkspace, skipQueries]);
 
   const handleAssignablePageTeam = () => {
@@ -90,8 +93,8 @@ const useTeamAssignment = ({
 
   return {
     ...editor,
-    data: teamsData,
-    workspaceData: workspaceTeamsData,
+    data: available.items,
+    workspaceData: assigned.items,
     handleAssignablePage: handleAssignablePageTeam,
     handleAssignedPage: handleAssignedPageTeam
   };

@@ -108,6 +108,7 @@ const TeamsTable: React.FC<TeamsTableProps> = ({
           variant="contained"
           startIcon={<AddIcon />}
           onClick={teamAssignment.handleAssignModal}
+          disabled={!isAssignTeamAllowed && !isRemoveTeamFromWorkspaceAllowed}
           style={{ margin: '1rem' }}
         >
           Assign Teams

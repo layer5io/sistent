@@ -238,7 +238,7 @@ const DesignTable: React.FC<DesignTableProps> = ({
         />
         <L5EditIcon
           onClick={designAssignment.handleAssignModal}
-          disabled={!isAssignAllowed}
+          disabled={!isAssignAllowed && !isRemoveAllowed}
           title="Assign Designs"
         />
       </Box>

@@ -7,6 +7,23 @@ export function currentAssignmentData<R extends { data?: unknown; currentData?: 
   return 'currentData' in query ? query.currentData : query.data;
 }
 
+// A cached result and its refresh are two versions of the same page, not two pages.
+export function useAssignmentPages<T>() {
+  const [pages, setPages] = useState<T[][]>([]);
+  const items = useMemo(() => (pages.length === 1 ? pages[0] : pages.flat()), [pages]);
+
+  const replace = (page: number, rows: T[]) => {
+    setPages((previous) => {
+      if (previous[page] === rows) return previous;
+      const next = previous.slice();
+      next[page] = rows;
+      return next;
+    });
+  };
+
+  return { items, replace, clear: () => setPages([]) };
+}
+
 interface AssignmentEditorOptions<T> {
   workspaceData: T[];
   assign: (id: string) => Promise<unknown>;

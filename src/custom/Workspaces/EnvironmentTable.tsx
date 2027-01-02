@@ -284,7 +284,7 @@ const EnvironmentTable: React.FC<EnvironmentTableProps> = ({
               />
               <L5EditIcon
                 onClick={environmentAssignment.handleAssignModal}
-                disabled={!isAssignAllowed}
+                disabled={!isAssignAllowed && !isRemoveAllowed}
                 title="Assign Environments"
               />
             </TableRightActionHeader>

@@ -256,6 +256,32 @@ it.each([true, false])('respects independent transfer permissions (primary add: 
 });
 
 it.each(['design', 'view', 'team', 'environment'] as const)(
+  'replaces the cached %s page when a data-only query refreshes after Save',
+  async (kind) => {
+    const other = { id: 'other', name: 'Other item' };
+    let left = { [`${kind}s`]: [available, other], totalCount: 2 };
+    let right = { [`${kind}s`]: [existing], totalCount: 1 };
+    const { assign, refresh } = renderAssignment(kind, [available, other], ({ filter }) => ({
+      data: filter ? left : right
+    }));
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await expectClosed();
+    click('Open');
+    expect(within(screen.getAllByRole('list')[0]).getByText(available.name)).toBeTruthy();
+
+    left = { [`${kind}s`]: [other], totalCount: 1 };
+    right = { [`${kind}s`]: [existing, available], totalCount: 2 };
+    refresh();
+    expect(screen.getAllByText(other.name)).toHaveLength(1);
+    expect(screen.getAllByText(available.name)).toHaveLength(1);
+    expect(assigned().getByText(existing.name)).toBeTruthy();
+    expect(assigned().getByText(available.name)).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+  }
+);
+
+it.each(['design', 'view', 'team', 'environment'] as const)(
   'reopens %s assignments with each item only on its current side',
   async (kind) => {
     const page = (items: (typeof available)[]) => ({
