@@ -3,8 +3,8 @@ import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Team } from '../types';
 import useAssignmentEditor, {
-  currentAssignmentData,
-  useAssignmentPages
+  useAssignmentPages,
+  useAssignmentResult
 } from './useAssignmentEditor';
 
 interface UseTeamAssignmentProps {
@@ -26,7 +26,7 @@ const useTeamAssignment = ({
   const assigned = useAssignmentPages<Team>();
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
-  const { editor, skipQueries } = useAssignmentEditor({
+  const { editor, reconcileAssigned, skipQueries } = useAssignmentEditor({
     available,
     assigned,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
@@ -43,7 +43,11 @@ const useTeamAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isTeamsVisible
   });
-  const teams = currentAssignmentData(teamsQuery, teamsArgs);
+  const { data: teams, fresh: teamsFresh } = useAssignmentResult(
+    teamsQuery,
+    teamsArgs,
+    available.restartedAt
+  );
 
   const teamsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -54,17 +58,26 @@ const useTeamAssignment = ({
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isTeamsVisible
   });
-  const teamsOfWorkspace = currentAssignmentData(teamsOfWorkspaceQuery, teamsOfWorkspaceArgs);
+  const { data: teamsOfWorkspace, fresh: teamsOfWorkspaceFresh } = useAssignmentResult(
+    teamsOfWorkspaceQuery,
+    teamsOfWorkspaceArgs,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
     if (skipQueries || !teams?.teams) return;
-    available.replace(teams.teams, teams.totalCount);
-  }, [teams, skipQueries]);
+    available.replace(teams.teams, teams.totalCount, teamsFresh);
+  }, [teams, teamsFresh, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !teamsOfWorkspace?.teams) return;
-    assigned.replace(teamsOfWorkspace.teams, teamsOfWorkspace.totalCount);
-  }, [teamsOfWorkspace, skipQueries]);
+    assigned.replace(
+      teamsOfWorkspace.teams,
+      teamsOfWorkspace.totalCount,
+      teamsOfWorkspaceFresh,
+      reconcileAssigned
+    );
+  }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skipQueries]);
 
   return editor;
 };

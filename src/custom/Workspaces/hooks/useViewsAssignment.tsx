@@ -4,8 +4,8 @@ import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
 import useAssignmentEditor, {
-  currentAssignmentData,
-  useAssignmentPages
+  useAssignmentPages,
+  useAssignmentResult
 } from './useAssignmentEditor';
 
 type MesheryViewWithLocation = components['schemas']['MesheryViewWithLocation'];
@@ -31,7 +31,7 @@ const useViewAssignment = ({
   const assigned = useAssignmentPages(selectableView);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
-  const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
+  const { editor, reconcileAssigned, skipQueries, isActivityOccurred } = useAssignmentEditor({
     available,
     assigned,
     assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
@@ -48,7 +48,11 @@ const useViewAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isViewsVisible
   });
-  const views = currentAssignmentData(viewsQuery, viewsArgs);
+  const { data: views, fresh: viewsFresh } = useAssignmentResult(
+    viewsQuery,
+    viewsArgs,
+    available.restartedAt
+  );
 
   const viewsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -59,17 +63,26 @@ const useViewAssignment = ({
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isViewsVisible
   });
-  const viewsOfWorkspace = currentAssignmentData(viewsOfWorkspaceQuery, viewsOfWorkspaceArgs);
+  const { data: viewsOfWorkspace, fresh: viewsOfWorkspaceFresh } = useAssignmentResult(
+    viewsOfWorkspaceQuery,
+    viewsOfWorkspaceArgs,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
     if (skipQueries || !views?.views) return;
-    available.replace(views.views, views.totalCount);
-  }, [views, skipQueries]);
+    available.replace(views.views, views.totalCount, viewsFresh);
+  }, [views, viewsFresh, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !viewsOfWorkspace?.views) return;
-    assigned.replace(viewsOfWorkspace.views, viewsOfWorkspace.totalCount);
-  }, [viewsOfWorkspace, skipQueries]);
+    assigned.replace(
+      viewsOfWorkspace.views,
+      viewsOfWorkspace.totalCount,
+      viewsOfWorkspaceFresh,
+      reconcileAssigned
+    );
+  }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skipQueries]);
 
   return { ...editor, isActivityOccurred };
 };

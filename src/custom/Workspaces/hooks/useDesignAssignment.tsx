@@ -4,8 +4,8 @@ import { Pattern } from '../../CustomCatalog/CustomCard';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult } from '../types';
 import useAssignmentEditor, {
-  currentAssignmentData,
-  useAssignmentPages
+  useAssignmentPages,
+  useAssignmentResult
 } from './useAssignmentEditor';
 
 interface useDesignAssignmentProps {
@@ -27,7 +27,7 @@ const useDesignAssignment = ({
   const assigned = useAssignmentPages<Pattern>();
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
-  const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
+  const { editor, reconcileAssigned, skipQueries, isActivityOccurred } = useAssignmentEditor({
     available,
     assigned,
     assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
@@ -44,7 +44,11 @@ const useDesignAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isDesignsVisible
   });
-  const designs = currentAssignmentData(designsQuery, designsArgs);
+  const { data: designs, fresh: designsFresh } = useAssignmentResult(
+    designsQuery,
+    designsArgs,
+    available.restartedAt
+  );
 
   const designsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -55,17 +59,26 @@ const useDesignAssignment = ({
     refetchOnMountOrArgChange: assigned.refetchOnMountOrArgChange,
     skip: skipQueries || !isDesignsVisible
   });
-  const designsOfWorkspace = currentAssignmentData(designsOfWorkspaceQuery, designsOfWorkspaceArgs);
+  const { data: designsOfWorkspace, fresh: designsOfWorkspaceFresh } = useAssignmentResult(
+    designsOfWorkspaceQuery,
+    designsOfWorkspaceArgs,
+    assigned.restartedAt
+  );
 
   useEffect(() => {
     if (skipQueries || !designs?.designs) return;
-    available.replace(designs.designs, designs.totalCount);
-  }, [designs, skipQueries]);
+    available.replace(designs.designs, designs.totalCount, designsFresh);
+  }, [designs, designsFresh, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !designsOfWorkspace?.designs) return;
-    assigned.replace(designsOfWorkspace.designs, designsOfWorkspace.totalCount);
-  }, [designsOfWorkspace, skipQueries]);
+    assigned.replace(
+      designsOfWorkspace.designs,
+      designsOfWorkspace.totalCount,
+      designsOfWorkspaceFresh,
+      reconcileAssigned
+    );
+  }, [designsOfWorkspace, designsOfWorkspaceFresh, skipQueries]);
 
   return { ...editor, isActivityOccurred };
 };

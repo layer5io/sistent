@@ -3,8 +3,8 @@ import { useEffect } from 'react';
 import { withDefaultPageArgs } from '../../PerformersSection/PerformersSection';
 import { AssignmentHookResult, Environment } from '../types';
 import useAssignmentEditor, {
-  currentAssignmentData,
-  useAssignmentPages
+  useAssignmentPages,
+  useAssignmentResult
 } from './useAssignmentEditor';
 
 interface UseEnvironmentAssignmentProps {
@@ -26,7 +26,7 @@ const useEnvironmentAssignment = ({
   const assigned = useAssignmentPages<Environment>();
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
-  const { editor, skipQueries } = useAssignmentEditor({
+  const { editor, reconcileAssigned, skipQueries } = useAssignmentEditor({
     available,
     assigned,
     assign: (environmentId) =>
@@ -45,7 +45,11 @@ const useEnvironmentAssignment = ({
     refetchOnMountOrArgChange: available.refetchOnMountOrArgChange,
     skip: skipQueries || !isEnvironmentsVisible
   });
-  const environments = currentAssignmentData(environmentsQuery, environmentsArgs);
+  const { data: environments, fresh: environmentsFresh } = useAssignmentResult(
+    environmentsQuery,
+    environmentsArgs,
+    available.restartedAt
+  );
 
   const environmentsOfWorkspaceArgs = withDefaultPageArgs({
     workspaceId,
@@ -59,20 +63,27 @@ const useEnvironmentAssignment = ({
       skip: skipQueries || !isEnvironmentsVisible
     }
   );
-  const environmentsOfWorkspace = currentAssignmentData(
-    environmentsOfWorkspaceQuery,
-    environmentsOfWorkspaceArgs
-  );
+  const { data: environmentsOfWorkspace, fresh: environmentsOfWorkspaceFresh } =
+    useAssignmentResult(
+      environmentsOfWorkspaceQuery,
+      environmentsOfWorkspaceArgs,
+      assigned.restartedAt
+    );
 
   useEffect(() => {
     if (skipQueries || !environments?.environments) return;
-    available.replace(environments.environments, environments.totalCount);
-  }, [environments, skipQueries]);
+    available.replace(environments.environments, environments.totalCount, environmentsFresh);
+  }, [environments, environmentsFresh, skipQueries]);
 
   useEffect(() => {
     if (skipQueries || !environmentsOfWorkspace?.environments) return;
-    assigned.replace(environmentsOfWorkspace.environments, environmentsOfWorkspace.totalCount);
-  }, [environmentsOfWorkspace, skipQueries]);
+    assigned.replace(
+      environmentsOfWorkspace.environments,
+      environmentsOfWorkspace.totalCount,
+      environmentsOfWorkspaceFresh,
+      reconcileAssigned
+    );
+  }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skipQueries]);
 
   return editor;
 };

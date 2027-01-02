@@ -1,23 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
-export function currentAssignmentData<
+export function useAssignmentResult<
   R extends {
+    status?: string;
+    requestId?: string;
+    startedTimeStamp?: number;
     data?: unknown;
     currentData?: unknown;
     isFetching?: boolean;
     originalArgs?: Record<string, unknown>;
   }
->(query: R, args: Record<string, unknown>): R['data'] | R['currentData'] | undefined {
-  if (
-    query.isFetching ||
-    (query.originalArgs &&
-      Object.keys({ ...args, ...query.originalArgs }).some(
-        (key) => query.originalArgs?.[key] !== args[key]
-      ))
-  )
-    return undefined;
-  return 'currentData' in query ? query.currentData : query.data;
+>(query: R, args: Record<string, unknown>, restartedAt?: number) {
+  const matches =
+    !query.originalArgs ||
+    Object.keys({ ...args, ...query.originalArgs }).every(
+      (key) => query.originalArgs?.[key] === args[key]
+    );
+  const observed = useRef<{ id: string; generation: number } | undefined>(undefined);
+  useEffect(() => {
+    if (
+      restartedAt !== undefined &&
+      matches &&
+      query.status === 'pending' &&
+      query.requestId &&
+      (query.startedTimeStamp ?? 0) >= restartedAt
+    ) {
+      observed.current = { id: query.requestId, generation: restartedAt };
+    }
+  }, [matches, restartedAt, query.status, query.requestId, query.startedTimeStamp]);
+  const tracked =
+    restartedAt !== undefined &&
+    !!query.originalArgs &&
+    !!query.requestId &&
+    typeof query.startedTimeStamp === 'number';
+  const fresh =
+    tracked &&
+    query.status === 'fulfilled' &&
+    (query.startedTimeStamp! > restartedAt ||
+      (observed.current?.generation === restartedAt && observed.current.id === query.requestId));
+  const data =
+    matches && !query.isFetching && (!tracked || fresh)
+      ? 'currentData' in query
+        ? query.currentData
+        : query.data
+      : undefined;
+  return { data: data as R['data'] | R['currentData'] | undefined, fresh };
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
@@ -25,6 +53,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const pageSize = 25;
   const [state, setState] = useState({ page: 0, pages: [] as T[][], totalCount: Infinity });
   const { page, pages, totalCount } = state;
+  const restartedAt = useRef<number | undefined>(undefined);
+  const freshPrefixLength = useRef(0);
   const pending = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => pages.flat(), [pages]);
 
@@ -34,12 +64,17 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   );
 
   // Keep the totals while queries are paused during a save.
-  const replace = (rows: T[], total: number | string) => {
+  const replace = (
+    rows: T[],
+    total: number | string,
+    fresh: boolean,
+    reconcile?: (ids: Set<string>, complete: boolean) => void
+  ) => {
     const previousRows = pages.slice(0, page).flat();
     const seen = itemIds(previousRows);
     const conflict = rows.some(({ id }) => {
       if (id === undefined) return false;
-      if (seen.has(id) || pending.current.get(id) === false) return true;
+      if (seen.has(id) || (!fresh && pending.current.get(id) === false)) return true;
       seen.add(id);
       return false;
     });
@@ -47,13 +82,24 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     if (
       conflict ||
       loaded > Number(total) ||
-      (loaded === Number(total) &&
+      (!fresh &&
+        loaded === Number(total) &&
         Array.from(pending.current).some(([id, belongs]) => belongs && !seen.has(id)))
     ) {
+      freshPrefixLength.current = 0;
       if (page > 0 || pages.length) {
         setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
       }
       return;
+    }
+    freshPrefixLength.current =
+      fresh && freshPrefixLength.current >= page
+        ? page + 1
+        : Math.min(freshPrefixLength.current, page);
+    if (fresh) {
+      pending.current.clear();
+      const complete = freshPrefixLength.current === page + 1 && loaded === Number(total);
+      reconcile?.(complete ? seen : itemIds(rows), complete);
     }
     for (const [id, belongs] of pending.current) {
       if (belongs ? seen.has(id) : loaded === Number(total)) pending.current.delete(id);
@@ -82,6 +128,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   };
 
   const clear = (writes?: Map<string, boolean>, assigned?: boolean) => {
+    freshPrefixLength.current = 0;
+    restartedAt.current = writes ? Date.now() : undefined;
     if (writes) {
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
     } else pending.current.clear();
@@ -92,7 +140,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     page,
     pageSize,
     items,
-    refetchOnMountOrArgChange: pending.current.size > 0,
+    restartedAt: restartedAt.current,
+    refetchOnMountOrArgChange: restartedAt.current !== undefined,
     unloadedCount: totalCount - rawItems.length,
     replace,
     clear,
@@ -119,6 +168,7 @@ interface Move<T> {
   item: T;
   assigned: boolean;
   saved: boolean;
+  failed?: boolean;
 }
 
 // A page can arrive on either side of a move, including a refresh after a partial save.
@@ -192,20 +242,43 @@ export default function useAssignmentEditor<T extends { id?: string }>({
       return;
     }
 
-    if (results.some((result) => result.status === 'fulfilled')) {
+    if (
+      assigned.refetchOnMountOrArgChange ||
+      results.some((result) => result.status === 'fulfilled')
+    ) {
       const next = new Map(moves);
       const writes = new Map<string, boolean>();
       results.forEach((result, index) => {
-        if (result.status !== 'fulfilled') return;
         const [id, move] = changes[index];
+        if (result.status !== 'fulfilled') {
+          next.set(id, { ...move, failed: true });
+          return;
+        }
         writes.set(id, move.assigned);
-        next.set(id, { ...move, saved: move.assigned });
+        next.set(id, { ...move, saved: move.assigned, failed: false });
       });
       setMoves(next);
       available.clear(writes, false);
       assigned.clear(writes, true);
     }
     setSaveStatus('error');
+  };
+
+  const reconcileAssigned = (ids: Set<string>, complete: boolean) => {
+    setMoves((previous) => {
+      let next = previous;
+      for (const [id, move] of previous) {
+        if (
+          !move.failed ||
+          move.assigned === move.saved ||
+          (move.assigned ? !ids.has(id) : !complete || ids.has(id))
+        )
+          continue;
+        if (next === previous) next = new Map(previous);
+        next.set(id, { ...move, saved: move.assigned });
+      }
+      return next;
+    });
   };
 
   const handleAssignData = (items: T[]) => {
@@ -247,6 +320,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   return {
+    reconcileAssigned,
     skipQueries: !assignModal || saveStatus === 'saving',
     isActivityOccurred,
     editor: {

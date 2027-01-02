@@ -35,7 +35,10 @@ const existing = { id: 'old', name: 'Existing item' };
 function renderAssignment(
   kind: 'design' | 'view' | 'team' | 'environment',
   availableItems = [available],
-  queryOverride?: (args: { filter?: string; page: number }, options: { skip: boolean }) => unknown
+  queryOverride?: (
+    args: { filter?: string; page: number },
+    options: { skip: boolean; refetchOnMountOrArgChange?: boolean }
+  ) => unknown
 ) {
   const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
@@ -377,6 +380,56 @@ it('rebuilds shifted team pages while retaining committed and failed moves', asy
   expect(unassign.mock.calls).toEqual([
     [{ workspaceId, teamId: existing.id }],
     [{ workspaceId, teamId: existing.id }]
+  ]);
+});
+
+it('accepts a post-save reversal and reconciles only a complete fresh assigned list', async () => {
+  const other = { id: 'other', name: 'Other available' };
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Assigned ${i}` }));
+  const left = { teams: [available, other], totalCount: 2 };
+  const before = { teams: [existing, ...rows.slice(0, 24)], totalCount: 26 };
+  const after = [
+    { teams: rows, totalCount: 26 },
+    { teams: [{ id: 'last', name: 'Last assigned' }], totalCount: 26 }
+  ];
+  let refreshed = false;
+  let tailReady = false;
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args, options) => {
+    const fresh =
+      refreshed && (args.page === 0 || (tailReady && options.refetchOnMountOrArgChange));
+    return {
+      originalArgs: args,
+      requestId: fresh ? 'refresh' : 'cached',
+      status: 'fulfilled',
+      startedTimeStamp: fresh ? Date.now() + 1000 : 1,
+      currentData: args.filter ? left : fresh ? after[args.page] : before
+    };
+  });
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  refreshed = true;
+  refresh();
+  expect(screen.getByText(other.name)).toBeTruthy();
+  expect(assigned().getByText('Assigned 24')).toBeTruthy();
+  expect(button('Save').disabled).toBe(false);
+  scrollToEnd('right');
+  expect(button('move all left').disabled).toBe(true);
+  tailReady = true;
+  refresh();
+  expect(assigned().getByText('Last assigned')).toBeTruthy();
+  expect(button('Save').disabled).toBe(true);
+  fireEvent.click(screen.getByText(other.name));
+  click('move selected right');
+  click('Save');
+  await expectClosed();
+  expect(unassign).toHaveBeenCalledTimes(1);
+  expect(assign.mock.calls).toEqual([
+    [{ workspaceId, teamId: available.id }],
+    [{ workspaceId, teamId: other.id }]
   ]);
 });
 
