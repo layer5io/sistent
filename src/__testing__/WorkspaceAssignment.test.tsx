@@ -617,6 +617,84 @@ it('uses the refreshed total and recovers when the earlier assigned page was sta
   expect(button('move all left').disabled).toBe(false);
 });
 
+it('reloads a conflicting assigned prefix before Save and preserves the staged addition', async () => {
+  const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const inserted = { id: 'inserted', name: 'Inserted team' };
+  const left = { teams: [available], totalCount: 1 };
+  let serverRows = rows;
+  const requests: number[] = [];
+  const api = createApi({
+    baseQuery: fakeBaseQuery(),
+    endpoints: (build) => ({
+      teams: build.query<typeof left, { page: number; filter?: string }>({
+        queryFn: ({ page }) => {
+          requests.push(page);
+          return {
+            data: {
+              teams: serverRows.slice(page * 25, (page + 1) * 25),
+              totalCount: serverRows.length
+            }
+          };
+        }
+      })
+    })
+  });
+  const { assign, unassign } = renderAssignment(
+    'team',
+    [available],
+    (args, options) => {
+      const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
+      return args.filter ? { data: left } : result;
+    },
+    ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
+  );
+  await screen.findByText('Team 24');
+  serverRows = [inserted, ...rows];
+  visibleSentinels.add(document.getElementById('rightList')!);
+  scrollToEnd('right');
+  await screen.findByText('Team 25');
+  for (const row of [...serverRows, available])
+    expect(assigned().getAllByText(row.name)).toHaveLength(1);
+  expect(requests).toEqual([0, 1, 0, 1]);
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await expectClosed();
+  expect(assign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
+  expect(unassign).not.toHaveBeenCalled();
+});
+
+it('retries a rejected short first page once while the sentinel stays visible', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 1 };
+  let status = 'fulfilled';
+  let requestId = 'initial';
+  const refetch = jest.fn();
+  const { assign, unassign, refresh } = renderAssignment('team', [available], (args) => ({
+    originalArgs: args,
+    status: args.filter ? status : 'fulfilled',
+    requestId,
+    startedTimeStamp: Date.now() + 1000,
+    currentData: args.filter ? left : right,
+    refetch
+  }));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  visibleSentinels.add(document.getElementById('leftList')!);
+  status = 'pending';
+  click('Save');
+  await screen.findByRole('alert');
+  status = 'rejected';
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  requestId = 'second failure';
+  refresh();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(unassign).toHaveBeenCalledTimes(1);
+});
+
 it('continues scrolling when a failed save refresh reuses the visible page', async () => {
   const rows = [
     available,

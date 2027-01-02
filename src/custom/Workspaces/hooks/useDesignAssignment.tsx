@@ -53,7 +53,7 @@ const useDesignAssignment = ({
   } = useAssignmentResult(
     designsQuery,
     designsArgs,
-    available.retryPage,
+    available,
     skip ? undefined : available.restartedAt
   );
 
@@ -73,7 +73,7 @@ const useDesignAssignment = ({
   } = useAssignmentResult(
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
-    assigned.retryPage,
+    assigned,
     skip ? undefined : assigned.restartedAt
   );
 

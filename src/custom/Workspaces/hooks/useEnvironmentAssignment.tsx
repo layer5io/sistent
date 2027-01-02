@@ -53,7 +53,7 @@ const useEnvironmentAssignment = ({
   } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
-    available.retryPage,
+    available,
     skip ? undefined : available.restartedAt
   );
 
@@ -76,7 +76,7 @@ const useEnvironmentAssignment = ({
   } = useAssignmentResult(
     environmentsOfWorkspaceQuery,
     environmentsOfWorkspaceArgs,
-    assigned.retryPage,
+    assigned,
     skip ? undefined : assigned.restartedAt
   );
 

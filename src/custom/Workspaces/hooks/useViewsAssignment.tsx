@@ -57,7 +57,7 @@ const useViewAssignment = ({
   } = useAssignmentResult(
     viewsQuery,
     viewsArgs,
-    available.retryPage,
+    available,
     skip ? undefined : available.restartedAt
   );
 
@@ -77,7 +77,7 @@ const useViewAssignment = ({
   } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
-    assigned.retryPage,
+    assigned,
     skip ? undefined : assigned.restartedAt
   );
 

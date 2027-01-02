@@ -17,7 +17,11 @@ export function useAssignmentResult<
 >(
   query: R,
   args: Record<string, unknown>,
-  retryPage: React.RefObject<(() => unknown) | undefined>,
+  {
+    retryPage,
+    items,
+    pageSize
+  }: Pick<ReturnType<typeof useAssignmentPages>, 'retryPage' | 'items' | 'pageSize'>,
   restartedAt?: number
 ) {
   const matches =
@@ -94,12 +98,33 @@ export function useAssignmentResult<
   const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
   const refreshing =
     matches && ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && waiting));
+  const shortFirstPage = args.page === 0 && items.length < pageSize;
+  const retriedAt = useRef<number | undefined>(undefined);
   useEffect(() => {
     retryPage.current =
       tracked && matches && query.status === 'rejected' && !query.isFetching
         ? query.refetch
         : undefined;
-  }, [retryPage, tracked, matches, query.status, query.isFetching, query.refetch]);
+    if (
+      shortFirstPage &&
+      retryPage.current &&
+      retriedAt.current !== restartedAt &&
+      query.startedTimeStamp! >= restartedAt!
+    ) {
+      retriedAt.current = restartedAt;
+      retryPage.current();
+    }
+  }, [
+    shortFirstPage,
+    restartedAt,
+    query.startedTimeStamp,
+    retryPage,
+    tracked,
+    matches,
+    query.status,
+    query.isFetching,
+    query.refetch
+  ]);
   return { data: data as R['data'] | R['currentData'] | undefined, fresh, refreshing };
 }
 
@@ -144,6 +169,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         Array.from(pending.current).some(([id, belongs]) => belongs && !seen.has(id)))
     ) {
       freshPrefixLength.current = 0;
+      if (page > 0) restartedAt.current ??= Date.now();
       if (page > 0 || pages.length) {
         setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
       }

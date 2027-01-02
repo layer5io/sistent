@@ -51,7 +51,7 @@ const useTeamAssignment = ({
   } = useAssignmentResult(
     teamsQuery,
     teamsArgs,
-    available.retryPage,
+    available,
     skip ? undefined : available.restartedAt
   );
 
@@ -71,7 +71,7 @@ const useTeamAssignment = ({
   } = useAssignmentResult(
     teamsOfWorkspaceQuery,
     teamsOfWorkspaceArgs,
-    assigned.retryPage,
+    assigned,
     skip ? undefined : assigned.restartedAt
   );
 
