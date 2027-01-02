@@ -99,8 +99,8 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
           assignedPage={handleAssignedPage}
           originalLeftCount={originalLeftCount}
           originalRightCount={originalRightCount}
-          leftPermission={!saving && isAssignAllowed}
-          rightPermission={!saving && isRemoveAllowed}
+          leftPermission={!saving && isRemoveAllowed}
+          rightPermission={!saving && isAssignAllowed}
           transferComponentType={''}
         />
         <Divider
@@ -125,8 +125,8 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
             assignedPage={handleAssignedViewsPage || (() => {})}
             originalLeftCount={originalLeftViewsCount ?? 0}
             originalRightCount={originalRightViewsCount ?? 0}
-            leftPermission={!saving && isAssignAllowedViews}
-            rightPermission={!saving && isRemoveAllowedViews}
+            leftPermission={!saving && isRemoveAllowedViews}
+            rightPermission={!saving && isAssignAllowedViews}
             transferComponentType={''}
           />
         )}

@@ -22,8 +22,11 @@ const workspaceId = 'workspace';
 const available = { id: 'new', name: 'New item' };
 const existing = { id: 'old', name: 'Existing item' };
 
-function renderAssignment(kind: 'design' | 'view' | 'team' | 'environment') {
-  const left = { [`${kind}s`]: [available], totalCount: 1 };
+function renderAssignment(
+  kind: 'design' | 'view' | 'team' | 'environment',
+  availableItems = [available]
+) {
+  const left = { [`${kind}s`]: availableItems, totalCount: availableItems.length };
   const right = { [`${kind}s`]: [existing], totalCount: 1 };
   const query = ({ filter }: { filter?: string }) => ({ data: filter ? left : right });
   const assign = jest.fn();
@@ -80,7 +83,7 @@ function renderAssignment(kind: 'design' | 'view' | 'team' | 'environment') {
           handleAssignedData={editor.handleAssignData}
           handleAssignablePage={editor.handleAssignablePage}
           handleAssignedPage={editor.handleAssignedPage}
-          originalLeftCount={1}
+          originalLeftCount={availableItems.length}
           originalRightCount={1}
           isAssignAllowed
           isRemoveAllowed
@@ -168,4 +171,84 @@ it('clears the failed draft on explicit cancellation, even with cached query res
   expect(assigned().getByText(existing.name)).toBeTruthy();
   expect(assigned().queryByText(available.name)).toBeNull();
   expect(button('Save').disabled).toBe(true);
+});
+
+it('clears the error when a failed assignment is undone and another item is assigned', async () => {
+  const other = { id: 'other', name: 'Other item' };
+  const { assign } = renderAssignment('design', [available, other]);
+  assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+  assign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
+  click('Save');
+  await screen.findByRole('alert');
+
+  fireEvent.click(assigned().getByText(available.name));
+  click('move selected left');
+  expect(button('Save').disabled).toBe(true);
+  fireEvent.click(screen.getByText(other.name));
+  click('move selected right');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(assigned().getByText(existing.name)).toBeTruthy();
+  expect(assigned().getByText(other.name)).toBeTruthy();
+  click('Save');
+  await expectClosed();
+  expect(assign.mock.calls).toEqual([
+    [{ workspaceId, designId: available.id }],
+    [{ workspaceId, designId: other.id }]
+  ]);
+});
+
+it.each([true, false])('respects independent transfer permissions (primary add: %s)', (canAdd) => {
+  const assignedItems = jest.fn();
+  const assignedViews = jest.fn();
+  render(
+    <SistentThemeProvider>
+      <AssignmentModal
+        open
+        onClose={jest.fn()}
+        title="Assign items"
+        name="Items"
+        headerIcon={<span />}
+        emptyStateIcon={<span />}
+        assignableData={[available]}
+        originalAssignedData={[existing]}
+        handleAssignedData={assignedItems}
+        handleAssignablePage={jest.fn()}
+        handleAssignedPage={jest.fn()}
+        originalLeftCount={1}
+        originalRightCount={1}
+        isAssignAllowed={canAdd}
+        isRemoveAllowed={!canAdd}
+        showViews
+        nameViews="Views"
+        assignableViewsData={[available]}
+        originalAssignedViewsData={[existing]}
+        handleAssignedViewsData={assignedViews}
+        originalLeftViewsCount={1}
+        originalRightViewsCount={1}
+        isAssignAllowedViews={!canAdd}
+        isRemoveAllowedViews={canAdd}
+        onAssign={jest.fn()}
+        disableTransfer={false}
+        helpText="Assign items"
+      />
+    </SistentThemeProvider>
+  );
+
+  [assignedItems, assignedViews].forEach((onChange, index) => {
+    const add = index === 0 ? canAdd : !canAdd;
+    const allowed = add ? 'right' : 'left';
+    const forbidden = add ? 'left' : 'right';
+    fireEvent.click(screen.getAllByText(available.name)[index]);
+    fireEvent.click(screen.getAllByText(existing.name)[index]);
+    for (const scope of ['all', 'selected']) {
+      const moveButton = (direction: string) =>
+        screen.getAllByRole('button', { name: `move ${scope} ${direction}` })[
+          index
+        ] as HTMLButtonElement;
+      expect(moveButton(forbidden).disabled).toBe(true);
+      expect(moveButton(allowed).disabled).toBe(false);
+    }
+    fireEvent.click(screen.getAllByRole('button', { name: `move selected ${allowed}` })[index]);
+    expect(onChange).toHaveBeenLastCalledWith(add ? [existing, available] : []);
+  });
 });

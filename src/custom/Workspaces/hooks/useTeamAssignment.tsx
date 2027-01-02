@@ -26,7 +26,7 @@ const useTeamAssignment = ({
   const [workspaceTeamsData, setWorkspaceTeamsData] = useState<Team[]>([]);
   const [assignTeamToWorkspace] = useAssignTeamToWorkspaceMutation();
   const [unassignTeamFromWorkspace] = useUnassignTeamFromWorkspaceMutation();
-  const editor = useAssignmentEditor({
+  const { editor, skipQueries } = useAssignmentEditor({
     workspaceData: workspaceTeamsData,
     assign: (teamId) => assignTeamToWorkspace({ workspaceId, teamId }).unwrap(),
     unassign: (teamId) => unassignTeamFromWorkspace({ workspaceId, teamId }).unwrap(),
@@ -37,7 +37,6 @@ const useTeamAssignment = ({
       setTeamsOfWorkspacePage(0);
     }
   });
-  const skipTeams = !editor.assignModal || editor.saveStatus !== 'idle';
 
   const { data: teams } = useGetTeamsOfWorkspaceQuery(
     withDefaultPageArgs({
@@ -47,7 +46,7 @@ const useTeamAssignment = ({
       filter: '{"assigned":false}'
     }),
     {
-      skip: skipTeams || !isTeamsVisible
+      skip: skipQueries || !isTeamsVisible
     }
   );
 
@@ -58,19 +57,19 @@ const useTeamAssignment = ({
       pagesize: teamsPageSize
     }),
     {
-      skip: skipTeams || !isTeamsVisible
+      skip: skipQueries || !isTeamsVisible
     }
   );
 
   useEffect(() => {
-    if (skipTeams || !teams?.teams) return;
+    if (skipQueries || !teams?.teams) return;
     setTeamsData((prev) => [...prev, ...teams.teams]);
-  }, [teams, skipTeams]);
+  }, [teams, skipQueries]);
 
   useEffect(() => {
-    if (skipTeams || !teamsOfWorkspace?.teams) return;
+    if (skipQueries || !teamsOfWorkspace?.teams) return;
     setWorkspaceTeamsData((prev) => [...prev, ...teamsOfWorkspace.teams]);
-  }, [teamsOfWorkspace, skipTeams]);
+  }, [teamsOfWorkspace, skipQueries]);
 
   const handleAssignablePageTeam = () => {
     const pagesCount = Math.ceil(Number(teams?.totalCount) / teamsPageSize);

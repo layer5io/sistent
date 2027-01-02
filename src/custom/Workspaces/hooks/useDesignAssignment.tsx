@@ -27,7 +27,7 @@ const useDesignAssignment = ({
   const [workspaceDesignsData, setWorkspaceDesignsData] = useState<Pattern[]>([]);
   const [assignDesignToWorkspace] = useAssignDesignToWorkspaceMutation();
   const [unassignDesignFromWorkspace] = useUnassignDesignFromWorkspaceMutation();
-  const editor = useAssignmentEditor({
+  const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
     workspaceData: workspaceDesignsData,
     assign: (designId) => assignDesignToWorkspace({ workspaceId, designId }).unwrap(),
     unassign: (designId) => unassignDesignFromWorkspace({ workspaceId, designId }).unwrap(),
@@ -38,7 +38,6 @@ const useDesignAssignment = ({
       setDesignsOfWorkspacePage(0);
     }
   });
-  const skipDesigns = !editor.assignModal || editor.saveStatus !== 'idle';
 
   const { data: designs } = useGetDesignsOfWorkspaceQuery(
     withDefaultPageArgs({
@@ -48,7 +47,7 @@ const useDesignAssignment = ({
       filter: '{"assigned":false}'
     }),
     {
-      skip: skipDesigns || !isDesignsVisible
+      skip: skipQueries || !isDesignsVisible
     }
   );
 
@@ -59,19 +58,19 @@ const useDesignAssignment = ({
       pagesize: designsPageSize
     }),
     {
-      skip: skipDesigns || !isDesignsVisible
+      skip: skipQueries || !isDesignsVisible
     }
   );
 
   useEffect(() => {
-    if (skipDesigns || !designs?.designs) return;
+    if (skipQueries || !designs?.designs) return;
     setDesignsData((prev) => [...prev, ...designs.designs]);
-  }, [designs, skipDesigns]);
+  }, [designs, skipQueries]);
 
   useEffect(() => {
-    if (skipDesigns || !designsOfWorkspace?.designs) return;
+    if (skipQueries || !designsOfWorkspace?.designs) return;
     setWorkspaceDesignsData((prev) => [...prev, ...designsOfWorkspace.designs]);
-  }, [designsOfWorkspace, skipDesigns]);
+  }, [designsOfWorkspace, skipQueries]);
 
   const handleAssignablePageDesign = (): void => {
     const pagesCount = Math.ceil(Number(designs?.totalCount) / designsPageSize);
@@ -89,6 +88,7 @@ const useDesignAssignment = ({
 
   return {
     ...editor,
+    isActivityOccurred,
     data: designsData,
     workspaceData: workspaceDesignsData,
     handleAssignablePage: handleAssignablePageDesign,

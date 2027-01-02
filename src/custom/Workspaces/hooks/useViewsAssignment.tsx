@@ -29,7 +29,7 @@ const useViewAssignment = ({
   const [workspaceviewsData, setWorkspaceviewsData] = useState<MesheryViewWithLocation[]>([]);
   const [assignviewToWorkspace] = useAssignViewToWorkspaceMutation();
   const [unassignviewFromWorkspace] = useUnassignViewFromWorkspaceMutation();
-  const editor = useAssignmentEditor({
+  const { editor, skipQueries, isActivityOccurred } = useAssignmentEditor({
     workspaceData: workspaceviewsData,
     assign: (viewId) => assignviewToWorkspace({ workspaceId, viewId }).unwrap(),
     unassign: (viewId) => unassignviewFromWorkspace({ workspaceId, viewId }).unwrap(),
@@ -40,7 +40,6 @@ const useViewAssignment = ({
       setviewsOfWorkspacePage(0);
     }
   });
-  const skipviews = !editor.assignModal || editor.saveStatus !== 'idle';
 
   const { data: views } = useGetViewsOfWorkspaceQuery(
     withDefaultPageArgs({
@@ -50,7 +49,7 @@ const useViewAssignment = ({
       filter: '{"assigned":false}'
     }),
     {
-      skip: skipviews || !isViewsVisible
+      skip: skipQueries || !isViewsVisible
     }
   );
 
@@ -61,24 +60,24 @@ const useViewAssignment = ({
       pagesize: viewsPageSize
     }),
     {
-      skip: skipviews || !isViewsVisible
+      skip: skipQueries || !isViewsVisible
     }
   );
 
   useEffect(() => {
-    if (skipviews || !views?.views) return;
+    if (skipQueries || !views?.views) return;
     const items: MesheryViewWithLocation[] = views.views;
     setviewsData((prev) => [...prev, ...items.filter((view) => typeof view.id === 'string')]);
-  }, [views, skipviews]);
+  }, [views, skipQueries]);
 
   useEffect(() => {
-    if (skipviews || !viewsOfWorkspace?.views) return;
+    if (skipQueries || !viewsOfWorkspace?.views) return;
     const items: MesheryViewWithLocation[] = viewsOfWorkspace.views;
     setWorkspaceviewsData((prev) => [
       ...prev,
       ...items.filter((view) => typeof view.id === 'string')
     ]);
-  }, [viewsOfWorkspace, skipviews]);
+  }, [viewsOfWorkspace, skipQueries]);
 
   const handleAssignablePageview = (): void => {
     const pagesCount = Math.ceil(Number(views?.totalCount) / viewsPageSize);
@@ -96,6 +95,7 @@ const useViewAssignment = ({
 
   return {
     ...editor,
+    isActivityOccurred,
     data: viewsData,
     workspaceData: workspaceviewsData,
     handleAssignablePage: handleAssignablePageview,

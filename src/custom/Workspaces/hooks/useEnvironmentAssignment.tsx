@@ -26,7 +26,7 @@ const useEnvironmentAssignment = ({
   const [workspaceEnvironmentsData, setWorkspaceEnvironmentsData] = useState<Environment[]>([]);
   const [assignEnvironmentToWorkspace] = useAssignEnvironmentToWorkspaceMutation();
   const [unassignEnvironmentFromWorkspace] = useUnassignEnvironmentFromWorkspaceMutation();
-  const editor = useAssignmentEditor({
+  const { editor, skipQueries } = useAssignmentEditor({
     workspaceData: workspaceEnvironmentsData,
     assign: (environmentId) =>
       assignEnvironmentToWorkspace({ workspaceId, environmentId }).unwrap(),
@@ -39,7 +39,6 @@ const useEnvironmentAssignment = ({
       setEnvironmentsOfWorkspacePage(0);
     }
   });
-  const skipEnvironments = !editor.assignModal || editor.saveStatus !== 'idle';
 
   const { data: environments } = useGetEnvironmentsOfWorkspaceQuery(
     withDefaultPageArgs({
@@ -49,7 +48,7 @@ const useEnvironmentAssignment = ({
       filter: '{"assigned":false}'
     }),
     {
-      skip: skipEnvironments || !isEnvironmentsVisible
+      skip: skipQueries || !isEnvironmentsVisible
     }
   );
 
@@ -60,19 +59,19 @@ const useEnvironmentAssignment = ({
       pagesize: environmentsPageSize
     }),
     {
-      skip: skipEnvironments || !isEnvironmentsVisible
+      skip: skipQueries || !isEnvironmentsVisible
     }
   );
 
   useEffect(() => {
-    if (skipEnvironments || !environments?.environments) return;
+    if (skipQueries || !environments?.environments) return;
     setEnvironmentsData((prev) => [...prev, ...environments.environments]);
-  }, [environments, skipEnvironments]);
+  }, [environments, skipQueries]);
 
   useEffect(() => {
-    if (skipEnvironments || !environmentsOfWorkspace?.environments) return;
+    if (skipQueries || !environmentsOfWorkspace?.environments) return;
     setWorkspaceEnvironmentsData((prev) => [...prev, ...environmentsOfWorkspace.environments]);
-  }, [environmentsOfWorkspace, skipEnvironments]);
+  }, [environmentsOfWorkspace, skipQueries]);
 
   const handleAssignablePageEnvironment = () => {
     const pagesCount = Math.ceil(Number(environments?.totalCount) / environmentsPageSize);

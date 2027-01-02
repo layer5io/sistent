@@ -85,15 +85,23 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     setSaveStatus('error');
   };
 
+  const handleAssignData = (items: T[]) => {
+    setDraft(items);
+    if (saveStatus === 'error') setSaveStatus('idle');
+  };
+
   return {
-    assignModal,
-    handleAssignModal,
-    handleAssignModalClose,
-    handleAssign,
-    handleAssignData: setDraft,
-    assignedItems,
+    skipQueries: !assignModal || saveStatus === 'saving' || savedIds !== undefined,
     isActivityOccurred: (items: T[]) => getChanges(baseline, items).length > 0,
-    disableTransferButton: saveStatus === 'saving' || !changes.length,
-    saveStatus
+    editor: {
+      assignModal,
+      handleAssignModal,
+      handleAssignModalClose,
+      handleAssign,
+      handleAssignData,
+      assignedItems,
+      disableTransferButton: saveStatus === 'saving' || !changes.length,
+      saveStatus
+    }
   };
 }
