@@ -54,7 +54,7 @@ const useTeamAssignment = ({
   const {
     data: teams,
     fresh: teamsFresh,
-    refreshing: availableRefreshing
+    retry: retryAvailable
   } = useAssignmentResult(
     teamsQuery,
     teamsArgs,
@@ -74,7 +74,7 @@ const useTeamAssignment = ({
   const {
     data: teamsOfWorkspace,
     fresh: teamsOfWorkspaceFresh,
-    refreshing: assignedRefreshing
+    retry: retryAssigned
   } = useAssignmentResult(
     teamsOfWorkspaceQuery,
     teamsOfWorkspaceArgs,
@@ -97,7 +97,7 @@ const useTeamAssignment = ({
     );
   }, [teamsOfWorkspace, teamsOfWorkspaceFresh, skip]);
 
-  return getEditor(availableRefreshing || assignedRefreshing);
+  return getEditor(retryAvailable, retryAssigned);
 };
 
 export default useTeamAssignment;

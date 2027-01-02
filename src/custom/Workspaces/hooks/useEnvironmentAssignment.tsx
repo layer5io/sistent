@@ -56,7 +56,7 @@ const useEnvironmentAssignment = ({
   const {
     data: environments,
     fresh: environmentsFresh,
-    refreshing: availableRefreshing
+    retry: retryAvailable
   } = useAssignmentResult(
     environmentsQuery,
     environmentsArgs,
@@ -79,7 +79,7 @@ const useEnvironmentAssignment = ({
   const {
     data: environmentsOfWorkspace,
     fresh: environmentsOfWorkspaceFresh,
-    refreshing: assignedRefreshing
+    retry: retryAssigned
   } = useAssignmentResult(
     environmentsOfWorkspaceQuery,
     environmentsOfWorkspaceArgs,
@@ -107,7 +107,7 @@ const useEnvironmentAssignment = ({
     );
   }, [environmentsOfWorkspace, environmentsOfWorkspaceFresh, skip]);
 
-  return getEditor(availableRefreshing || assignedRefreshing);
+  return getEditor(retryAvailable, retryAssigned);
 };
 
 export default useEnvironmentAssignment;

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Alert, Divider } from '../../base';
+import { Alert, Button, Divider } from '../../base';
 import { Modal, ModalBody, ModalButtonPrimary, ModalButtonSecondary, ModalFooter } from '../Modal';
 import { TransferList } from '../TransferModal/TransferList';
 import { ModalActionDiv } from './styles';
@@ -21,6 +21,8 @@ interface AssignmentModalProps {
   originalRightCount: number;
   onAssign: () => void;
   saveStatus?: AssignmentSaveStatus;
+  unconfirmedUndo?: boolean;
+  retryLoad?: () => void;
   disableTransfer: boolean;
   isAssignAllowed: boolean;
   isRemoveAllowed: boolean;
@@ -58,6 +60,8 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
   originalRightCount,
   onAssign,
   saveStatus = 'idle',
+  unconfirmedUndo,
+  retryLoad,
   disableTransfer,
   isAssignAllowed,
   isRemoveAllowed,
@@ -131,9 +135,24 @@ const AssignmentModal: React.FC<AssignmentModalProps> = ({
           />
         )}
       </ModalBody>
-      {saveStatus === 'error' && !disableTransfer && (
+      {retryLoad || unconfirmedUndo ? (
+        <Alert
+          severity="warning"
+          action={
+            retryLoad && (
+              <Button color="inherit" size="small" disabled={saving} onClick={retryLoad}>
+                Retry loading
+              </Button>
+            )
+          }
+        >
+          {unconfirmedUndo
+            ? 'A previous change is unconfirmed. Load more items or refresh the lists before saving.'
+            : 'Could not load the list. Your changes are still here.'}
+        </Alert>
+      ) : saveStatus === 'error' && !disableTransfer ? (
         <Alert severity="error">Some changes could not be saved. Click Save to try again.</Alert>
-      )}
+      ) : null}
       <ModalFooter variant="filled" helpText={helpText}>
         <ModalActionDiv>
           <ModalButtonSecondary onClick={onClose} disabled={saving}>

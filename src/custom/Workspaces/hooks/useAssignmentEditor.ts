@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssignmentSaveStatus } from '../types';
 
+interface AssignmentPages<T> {
+  items: T[];
+  pageSize: number;
+  unloadedCount: number;
+  clear: (writes?: Map<string, boolean>, assigned?: boolean) => void;
+  loadNext: () => void;
+}
+
 export function useAssignmentResult<
   R extends {
     status?: string;
@@ -9,6 +17,8 @@ export function useAssignmentResult<
     requestId?: string;
     refetch?: () => unknown;
     startedTimeStamp?: number;
+    /** Data-only hosts may timestamp the delivered page (epoch ms) instead of clearing it while loading. */
+    fulfilledTimeStamp?: number;
     data?: unknown;
     currentData?: unknown;
     isFetching?: boolean;
@@ -17,11 +27,7 @@ export function useAssignmentResult<
 >(
   query: R,
   args: Record<string, unknown>,
-  {
-    retryPage,
-    items,
-    pageSize
-  }: Pick<ReturnType<typeof useAssignmentPages>, 'retryPage' | 'items' | 'pageSize'>,
+  { items, pageSize }: Pick<AssignmentPages<unknown>, 'items' | 'pageSize'>,
   restartedAt?: number
 ) {
   const matches =
@@ -63,7 +69,12 @@ export function useAssignmentResult<
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
   const waiting = query.isFetching || result === undefined;
-  const dataOnlyFresh = !waiting && dataOnlyKey !== undefined && waitingKey.current === dataOnlyKey;
+  const dataOnlyFresh =
+    !waiting &&
+    dataOnlyKey !== undefined &&
+    (query.fulfilledTimeStamp !== undefined
+      ? query.fulfilledTimeStamp > restartedAt!
+      : waitingKey.current === dataOnlyKey);
   useEffect(() => {
     waitingKey.current = waiting ? dataOnlyKey : undefined;
   }, [waiting, dataOnlyKey]);
@@ -96,41 +107,28 @@ export function useAssignmentResult<
     fresh
   ]);
   const data = matches && !query.isFetching && (!tracked || fresh) ? result : undefined;
-  const refreshing =
-    matches && ((tracked && query.status === 'pending') || (dataOnlyKey !== undefined && waiting));
+  const retry =
+    matches && (query.status === 'rejected' || query.isError) && !query.isFetching
+      ? query.refetch
+      : undefined;
   const shortList = items.length < pageSize;
   const page = args.page;
   const retriedPages = useRef(new Map<number, number>());
   useEffect(() => {
-    const refetch =
-      tracked && matches && query.status === 'rejected' && !query.isFetching
-        ? query.refetch
-        : undefined;
-    retryPage.current = shortList ? undefined : refetch;
     if (
       shortList &&
       typeof page === 'number' &&
       restartedAt !== undefined &&
-      refetch &&
+      retry &&
+      tracked &&
       retriedPages.current.get(page) !== restartedAt &&
       query.startedTimeStamp! >= restartedAt
     ) {
       retriedPages.current.set(page, restartedAt);
-      refetch();
+      retry();
     }
-  }, [
-    shortList,
-    page,
-    restartedAt,
-    query.startedTimeStamp,
-    retryPage,
-    tracked,
-    matches,
-    query.status,
-    query.isFetching,
-    query.refetch
-  ]);
-  return { data: data as R['data'] | R['currentData'] | undefined, fresh, refreshing };
+  }, [shortList, page, restartedAt, query.startedTimeStamp, tracked, retry]);
+  return { data: data as R['data'] | R['currentData'] | undefined, fresh, retry };
 }
 
 // A cached result and its refresh are two versions of the same page, not two pages.
@@ -140,6 +138,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const { page, pages, totalCount } = state;
   const restartedAt = useRef<number | undefined>(undefined);
   const freshPrefixLength = useRef(0);
+  const rebuilt = useRef(false);
+  const incompleteFrom = useRef<number | undefined>(undefined);
   const pending = useRef(new Map<string, boolean>());
   const rawItems = useMemo(() => pages.flat(), [pages]);
 
@@ -156,63 +156,86 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     reconcile: (ids: Set<string>, complete: boolean) => void
   ) => {
     if (!fresh && pages[page] === rows && totalCount === Number(total)) return;
-    const previousRows = pages.slice(0, page).flat();
-    const seen = itemIds(previousRows);
-    const conflict = rows.some(({ id }) => {
-      if (id === undefined) return false;
-      if (seen.has(id) || (!fresh && pending.current.get(id) === false)) return true;
-      seen.add(id);
-      return false;
-    });
-    const loaded = previousRows.length + rows.length;
-    if (
-      conflict ||
-      (page > 0 && Number(total) !== totalCount) ||
-      loaded > Number(total) ||
-      (!fresh &&
-        loaded === Number(total) &&
-        Array.from(pending.current).some(([id, belongs]) => belongs && !seen.has(id)))
-    ) {
+    const count = Number(total);
+    const seen = new Set<string>();
+    let loaded = 0;
+    for (let i = 0; i < page; i++) {
+      loaded += pages[i].length;
+      for (const { id } of pages[i]) {
+        if (id !== undefined) seen.add(id);
+      }
+    }
+    let unique: T[] | undefined;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.id !== undefined && seen.has(row.id)) {
+        unique ??= rows.slice(0, i);
+        continue;
+      }
+      if (row.id !== undefined) seen.add(row.id);
+      unique?.push(row);
+    }
+    const accepted = unique ?? rows;
+    loaded += accepted.length;
+    const stale =
+      !fresh &&
+      Array.from(pending.current).some(([id, belongs]) =>
+        belongs ? loaded === count && !seen.has(id) : seen.has(id)
+      );
+    const conflict = !!unique || (page > 0 && count !== totalCount) || loaded > count;
+    // An unstable server order may repeat a boundary row even after a fresh prefix.
+    // Rebuild once, then continue with unique rows without inferring absence.
+    if (stale || (conflict && page > 0 && !rebuilt.current)) {
       freshPrefixLength.current = 0;
-      if (page > 0) restartedAt.current ??= Date.now();
-      if (page > 0 || pages.length) {
-        setState({ page: 0, pages: pages.slice(0, page > 0 ? 1 : 0), totalCount: Infinity });
+      if (page > 0 && !rebuilt.current) {
+        rebuilt.current = true;
+        restartedAt.current = Date.now();
+        setState({ page: 0, pages: pages.slice(0, 1), totalCount: Infinity });
+      } else if (pages[page]) {
+        setState({ page, pages: pages.slice(0, page), totalCount: Infinity });
       }
       return;
     }
+    if (incompleteFrom.current === undefined || page <= incompleteFrom.current) {
+      incompleteFrom.current = conflict ? page : undefined;
+    }
+    const complete = incompleteFrom.current === undefined && loaded === count;
     freshPrefixLength.current =
       fresh && freshPrefixLength.current >= page
         ? page + 1
         : Math.min(freshPrefixLength.current, page);
     if (fresh) {
       pending.current.clear();
-      const complete = freshPrefixLength.current === page + 1 && loaded === Number(total);
-      reconcile(complete ? seen : itemIds(rows), complete);
+      const verified = complete && freshPrefixLength.current === page + 1;
+      reconcile(verified ? seen : itemIds(accepted), verified);
     }
     for (const [id, belongs] of pending.current) {
-      if (belongs ? seen.has(id) : loaded === Number(total)) pending.current.delete(id);
+      if (belongs ? seen.has(id) : complete) pending.current.delete(id);
     }
     setState((current) => {
       if (current.page !== page) return current;
-      if (current.pages[page] === rows && current.totalCount === Number(total)) return current;
+      const previous = current.pages[page];
+      if (
+        current.totalCount === count &&
+        (previous === accepted ||
+          (unique &&
+            previous?.length === accepted.length &&
+            previous.every((item, i) => item === accepted[i])))
+      )
+        return current;
       const boundary = (page + 1) * pageSize;
       // A visible sentinel needs to be observed again even if RTK reused the same rows.
       const wasPageable = Number.isFinite(current.totalCount) && current.totalCount > boundary;
-      const newlyPageable = !wasPageable && Number(total) > boundary;
+      const newlyPageable = !wasPageable && count > boundary;
       const next =
-        current.pages.length === page + 1 && current.pages[page] === rows && !newlyPageable
+        current.pages.length === page + 1 && current.pages[page] === accepted && !newlyPageable
           ? current.pages
-          : [...current.pages.slice(0, page), rows];
-      return { page, pages: next, totalCount: Number(total) };
+          : [...current.pages.slice(0, page), accepted];
+      return { page, pages: next, totalCount: count };
     });
   };
 
-  const retryPage = useRef<(() => unknown) | undefined>(undefined);
   const loadNext = () => {
-    if (retryPage.current) {
-      retryPage.current();
-      return;
-    }
     setState((current) =>
       current.pages[current.page] &&
       Number.isFinite(current.totalCount) &&
@@ -224,6 +247,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
 
   const clear = (writes?: Map<string, boolean>, assigned?: boolean) => {
     freshPrefixLength.current = 0;
+    rebuilt.current = false;
+    incompleteFrom.current = undefined;
     restartedAt.current = writes ? Date.now() : undefined;
     if (writes) {
       for (const [id, destination] of writes) pending.current.set(id, destination === assigned);
@@ -241,8 +266,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     items,
     restartedAt: restartedAt.current,
     refetchOnMountOrArgChange: restartedAt.current !== undefined ? true : undefined,
-    retryPage,
-    unloadedCount: totalCount - rawItems.length,
+    unloadedCount: incompleteFrom.current === undefined ? totalCount - rawItems.length : Infinity,
     replace,
     clear,
     loadNext
@@ -250,8 +274,8 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
 }
 
 interface AssignmentEditorOptions<T extends { id?: string }> {
-  available: ReturnType<typeof useAssignmentPages<T>>;
-  assigned: ReturnType<typeof useAssignmentPages<T>>;
+  available: AssignmentPages<T>;
+  assigned: AssignmentPages<T>;
   assign: (id: string) => Promise<unknown>;
   unassign: (id: string) => Promise<unknown>;
 }
@@ -308,10 +332,15 @@ export default function useAssignmentEditor<T extends { id?: string }>({
     displayed.current = assignedItems;
   }, [assignedItems]);
 
-  const changes = useMemo(
-    () => Array.from(moves).filter(([, move]) => move.assigned !== move.saved),
-    [moves]
-  );
+  const { changes, unconfirmedUndo } = useMemo(() => {
+    const changes: [string, Move<T>][] = [];
+    let unconfirmedUndo = false;
+    for (const [id, move] of moves) {
+      if (move.attempted !== undefined && move.attempted !== move.assigned) unconfirmedUndo = true;
+      if (move.assigned !== move.saved) changes.push([id, move]);
+    }
+    return { changes, unconfirmedUndo };
+  }, [moves]);
 
   const handleAssignModal = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -329,7 +358,7 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   const handleAssign = async () => {
-    if (saving.current || !changes.length) return;
+    if (saving.current || unconfirmedUndo || !changes.length) return;
 
     saving.current = true;
     setSaveStatus('saving');
@@ -419,22 +448,20 @@ export default function useAssignmentEditor<T extends { id?: string }>({
   };
 
   return {
-    availablePage: { retryPage: available.retryPage, pageSize: available.pageSize, items: data },
-    assignedPage: {
-      retryPage: assigned.retryPage,
-      pageSize: assigned.pageSize,
-      items: assignedItems
-    },
+    availablePage: { pageSize: available.pageSize, items: data },
+    assignedPage: { pageSize: assigned.pageSize, items: assignedItems },
     reconcileAvailable: reconcile(false),
     reconcileAssigned: reconcile(true),
     skipQueries: !assignModal || saveStatus === 'saving',
     isActivityOccurred,
-    getEditor: (refreshing: boolean) => {
-      const waitingForUndo =
-        refreshing &&
-        Array.from(moves.values()).some(
-          (move) => move.attempted !== undefined && move.attempted !== move.assigned
-        );
+    getEditor: (retryAvailable?: () => unknown, retryAssigned?: () => unknown) => {
+      const retryLoad =
+        retryAvailable || retryAssigned
+          ? () => {
+              retryAvailable?.();
+              retryAssigned?.();
+            }
+          : undefined;
       return {
         data,
         workspaceData: assignedItems,
@@ -443,14 +470,14 @@ export default function useAssignmentEditor<T extends { id?: string }>({
         assignModal,
         handleAssignModal,
         handleAssignModalClose,
-        handleAssign: () => {
-          if (!waitingForUndo) return handleAssign();
-        },
+        handleAssign,
+        unconfirmedUndo,
+        retryLoad,
         handleAssignData,
         handleAssignablePage: available.loadNext,
         handleAssignedPage: assigned.loadNext,
         assignedItems,
-        disableTransferButton: waitingForUndo || saveStatus === 'saving' || !changes.length,
+        disableTransferButton: unconfirmedUndo || saveStatus === 'saving' || !changes.length,
         saveStatus
       };
     }

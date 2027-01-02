@@ -35,6 +35,8 @@ export interface AssignmentHookResult<T> {
   isActivityOccurred?: (allItems: T[]) => boolean;
   disableTransferButton: boolean;
   saveStatus?: AssignmentSaveStatus;
+  unconfirmedUndo?: boolean;
+  retryLoad?: () => void;
   assignedItems: T[];
 }
 

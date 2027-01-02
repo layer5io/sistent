@@ -56,7 +56,7 @@ const useDesignAssignment = ({
   const {
     data: designs,
     fresh: designsFresh,
-    refreshing: availableRefreshing
+    retry: retryAvailable
   } = useAssignmentResult(
     designsQuery,
     designsArgs,
@@ -76,7 +76,7 @@ const useDesignAssignment = ({
   const {
     data: designsOfWorkspace,
     fresh: designsOfWorkspaceFresh,
-    refreshing: assignedRefreshing
+    retry: retryAssigned
   } = useAssignmentResult(
     designsOfWorkspaceQuery,
     designsOfWorkspaceArgs,
@@ -99,7 +99,7 @@ const useDesignAssignment = ({
     );
   }, [designsOfWorkspace, designsOfWorkspaceFresh, skip]);
 
-  return { ...getEditor(availableRefreshing || assignedRefreshing), isActivityOccurred };
+  return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };
 
 export default useDesignAssignment;

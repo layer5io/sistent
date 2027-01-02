@@ -107,6 +107,8 @@ function renderAssignment(
           isRemoveAllowed
           onAssign={editor.handleAssign}
           saveStatus={editor.saveStatus}
+          unconfirmedUndo={editor.unconfirmedUndo}
+          retryLoad={editor.retryLoad}
           disableTransfer={editor.disableTransferButton}
           helpText="Assign items"
         />
@@ -663,6 +665,43 @@ it('reloads a conflicting assigned prefix before Save and preserves the staged a
   expect(unassign).not.toHaveBeenCalled();
 });
 
+it('rebuilds an overlapping prefix only once and keeps later unique rows reachable', async () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const pages = [rows.slice(0, 25), [rows[24], ...rows.slice(25, 49)], [rows[49]]];
+  const left = { teams: [available], totalCount: 1 };
+  const requests: number[] = [];
+  const api = createApi({
+    baseQuery: fakeBaseQuery(),
+    endpoints: (build) => ({
+      teams: build.query<typeof left, { page: number; filter?: string }>({
+        queryFn: ({ page }) => {
+          requests.push(page);
+          if (requests.length > 5) return { error: 'Unexpected additional page reset' };
+          return { data: { teams: pages[page], totalCount: 51 } };
+        }
+      })
+    })
+  });
+  const { assign } = renderAssignment(
+    'team',
+    [available],
+    (args, options) => {
+      const result = api.useTeamsQuery(args, { ...options, skip: options.skip || !!args.filter });
+      return args.filter ? { data: left } : result;
+    },
+    ({ children }) => <ApiProvider api={api}>{children}</ApiProvider>
+  );
+  await screen.findByText('Team 24');
+  visibleSentinels.add(document.getElementById('rightList')!);
+  scrollToEnd('right');
+  await screen.findByText('Team 49');
+  expect(requests).toEqual([0, 1, 0, 1, 2]);
+  expect(assigned().getAllByText('Team 24')).toHaveLength(1);
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all left').disabled).toBe(true);
+  expect(assign).not.toHaveBeenCalled();
+});
+
 it('retries a rejected short first page once while the sentinel stays visible', async () => {
   const left = { teams: [available], totalCount: 1 };
   const right = { teams: [existing], totalCount: 1 };
@@ -692,6 +731,9 @@ it('retries a rejected short first page once while the sentinel stays visible', 
   refresh();
   scrollToEnd('left');
   expect(refetch).toHaveBeenCalledTimes(1);
+  click('Retry loading');
+  expect(refetch).toHaveBeenCalledTimes(2);
+  expect(assigned().getByText(available.name)).toBeTruthy();
   expect(assign).toHaveBeenCalledTimes(1);
   expect(unassign).toHaveBeenCalledTimes(1);
 });
@@ -777,6 +819,74 @@ it('does not repeat a lost removal when the available page already shows the ite
   expect(unassign).toHaveBeenCalledTimes(1);
   expect(assign).toHaveBeenLastCalledWith({ workspaceId, teamId: existing.id });
 });
+
+it('accepts an immediate post-save timestamp but not an older data-only snapshot', async () => {
+  const left = { teams: [available], totalCount: 1 };
+  const right = { teams: [existing], totalCount: 1 };
+  const applied = { teams: [existing, available], totalCount: 2 };
+  let fulfilledTimeStamp = 1;
+  const { assign, refresh } = renderAssignment('team', [available], (args, options) => ({
+    data: args.filter ? left : options.refetchOnMountOrArgChange ? applied : right,
+    fulfilledTimeStamp: args.filter ? 1 : fulfilledTimeStamp
+  }));
+  assign.mockReturnValue({ unwrap: () => Promise.reject({ status: 503 }) });
+  click('Save');
+  await screen.findByRole('alert');
+  expect(button('Save').disabled).toBe(false);
+  fulfilledTimeStamp = Date.now() + 1000;
+  refresh();
+  expect(button('Save').disabled).toBe(true);
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(assign).toHaveBeenCalledTimes(1);
+});
+
+it.each(['incomplete', 'rejected'])(
+  'keeps an undo open when the confirming read is %s',
+  async (outcome) => {
+    const other = { id: 'extra', name: 'Other item' };
+    const left = { teams: [available, other], totalCount: 2 };
+    const right = { teams: [existing], totalCount: 26 };
+    const prefix = { teams: [other], totalCount: 26 };
+    const tail = { teams: [available], totalCount: 26 };
+    let delivered = false;
+    const { assign, unassign, refresh } = renderAssignment('team', left.teams, (args, options) => {
+      const refreshed = options.refetchOnMountOrArgChange;
+      const failed = refreshed && !delivered && outcome === 'rejected';
+      return {
+        data: args.filter ? (refreshed ? prefix : left) : args.page ? tail : right,
+        fulfilledTimeStamp: refreshed ? Date.now() + 1000 : 1,
+        isError: failed,
+        refetch: () => {
+          delivered = true;
+        }
+      };
+    });
+    assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
+    click('Save');
+    await screen.findByRole('alert');
+    fireEvent.click(assigned().getByText(available.name));
+    click('move selected left');
+    fireEvent.click(screen.getByText(other.name));
+    click('move selected right');
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Cancel').disabled).toBe(false);
+    expect(screen.getByRole('alert').textContent).toMatch(/unconfirmed/i);
+    click('Save');
+    expect(assign).toHaveBeenCalledTimes(1);
+    if (outcome === 'rejected') {
+      click('Retry loading');
+      refresh();
+    }
+    scrollToEnd('right');
+    expect(button('Save').disabled).toBe(false);
+    assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    unassign.mockReturnValue({ unwrap: () => Promise.resolve() });
+    click('Save');
+    await expectClosed();
+    expect(unassign.mock.calls).toEqual([[{ workspaceId, teamId: available.id }]]);
+    expect(assign).toHaveBeenCalledTimes(2);
+  }
+);
 
 it('retries only the outstanding move after a data-only available page arrives', async () => {
   const left = { teams: [available], totalCount: 1 };
@@ -922,7 +1032,12 @@ it('clears the failed draft on explicit cancellation, even with cached query res
 
 it('clears the error when a failed assignment is undone and another item is assigned', async () => {
   const other = { id: 'other', name: 'Other item' };
-  const { assign } = renderAssignment('design', [available, other]);
+  const left = { designs: [available, other], totalCount: 2 };
+  const right = { designs: [existing], totalCount: 1 };
+  const { assign } = renderAssignment('design', left.designs, ({ filter }, options) => ({
+    data: filter ? left : right,
+    fulfilledTimeStamp: options.refetchOnMountOrArgChange ? Date.now() + 1000 : 1
+  }));
   assign.mockReturnValueOnce({ unwrap: () => Promise.reject({ status: 503 }) });
   assign.mockReturnValueOnce({ unwrap: () => Promise.resolve() });
   click('Save');

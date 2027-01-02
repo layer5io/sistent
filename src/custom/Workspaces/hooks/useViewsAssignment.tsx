@@ -60,7 +60,7 @@ const useViewAssignment = ({
   const {
     data: views,
     fresh: viewsFresh,
-    refreshing: availableRefreshing
+    retry: retryAvailable
   } = useAssignmentResult(
     viewsQuery,
     viewsArgs,
@@ -80,7 +80,7 @@ const useViewAssignment = ({
   const {
     data: viewsOfWorkspace,
     fresh: viewsOfWorkspaceFresh,
-    refreshing: assignedRefreshing
+    retry: retryAssigned
   } = useAssignmentResult(
     viewsOfWorkspaceQuery,
     viewsOfWorkspaceArgs,
@@ -103,7 +103,7 @@ const useViewAssignment = ({
     );
   }, [viewsOfWorkspace, viewsOfWorkspaceFresh, skip]);
 
-  return { ...getEditor(availableRefreshing || assignedRefreshing), isActivityOccurred };
+  return { ...getEditor(retryAvailable, retryAssigned), isActivityOccurred };
 };
 
 export default useViewAssignment;
