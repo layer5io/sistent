@@ -761,6 +761,53 @@ it('rebuilds an overlapping prefix only once and keeps later unique rows reachab
   expect(assign).not.toHaveBeenCalled();
 });
 
+it('retains a confirmed move when a fresh prefix does not cover the stale tail', async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const prefix = { teams: rows, totalCount: 26 };
+  const initial = { teams: [available, ...rows.slice(1)], totalCount: 26 };
+  const tail = { teams: [available], totalCount: 26 };
+  const right = { teams: [existing], totalCount: 1 };
+  const { assign, unassign } = renderAssignment('team', [available], (args, options) => ({
+    data: args.filter
+      ? args.page
+        ? tail
+        : options.refetchOnMountOrArgChange
+          ? prefix
+          : initial
+      : right,
+    fulfilledTimeStamp:
+      args.filter && !args.page && options.refetchOnMountOrArgChange ? Date.now() + 1000 : 1
+  }));
+  fireEvent.click(assigned().getByText(existing.name));
+  click('move selected left');
+  assign.mockReturnValue({ unwrap: () => Promise.resolve() });
+  unassign.mockReturnValue({ unwrap: () => Promise.reject(Error('failed')) });
+  click('Save');
+  await screen.findByRole('alert');
+  scrollToEnd('left');
+  scrollToEnd('left');
+  expect(assigned().getByText(available.name)).toBeTruthy();
+  expect(button('move all right').disabled).toBe(true);
+});
+
+it('restores bulk eligibility when a corrected final page replaces an overlap', () => {
+  const rows = Array.from({ length: 26 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const left = { teams: [available], totalCount: 1 };
+  const prefix = { teams: rows.slice(0, 25), totalCount: 26 };
+  let tail = { teams: [rows[24]], totalCount: 26 };
+  const { refresh } = renderAssignment('team', [available], (args) => ({
+    data: args.filter ? left : args.page ? tail : prefix,
+    fulfilledTimeStamp: Date.now() + 1000
+  }));
+  scrollToEnd('right');
+  scrollToEnd('right');
+  expect(button('move all left').disabled).toBe(true);
+  tail = { teams: [rows[25]], totalCount: 26 };
+  refresh();
+  expect(assigned().getByText('Team 25')).toBeTruthy();
+  expect(button('move all left').disabled).toBe(false);
+});
+
 it('keeps paging past a repeated cached tail after a mixed save', async () => {
   const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
   const initial = { teams: [available, ...rows.slice(1)], totalCount: 51 };

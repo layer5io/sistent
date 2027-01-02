@@ -194,6 +194,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
   const [state, setState] = useState({
     page: 0,
     pages: [] as T[][],
+    prefix: undefined as { totalCount: number; incomplete: boolean } | undefined,
     totalCount: Infinity,
     paused: false,
     incomplete: false
@@ -256,7 +257,17 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       Array.from(pending.current).some(([id, belongs]) =>
         belongs ? loaded === count && !seen.has(id) : seen.has(id)
       );
-    const conflict = !!unique || (page > 0 && count !== totalCount) || loaded > count;
+    const confirm = (verified: boolean) => {
+      const ids = verified ? seen : itemIds(rows);
+      for (const [id, belongs] of pending.current) {
+        if (belongs ? ids.has(id) : verified && !ids.has(id)) pending.current.delete(id);
+      }
+      reconcile(ids, verified);
+    };
+    const conflict =
+      !!unique ||
+      (state.prefix !== undefined && count !== state.prefix.totalCount) ||
+      loaded > count;
     // An unstable server order may repeat a boundary row even after a fresh prefix.
     // Rebuild once, then continue with unique rows without inferring absence.
     if (
@@ -266,12 +277,13 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     ) {
       rebuilt.current = page > 0 ? 'prefix' : 'spent';
       if (page > 0) {
-        if (fresh) reconcile(itemIds(rows), false);
+        if (fresh) confirm(false);
         freshPrefixLength.current = 0;
         restartedAt.current ??= Date.now();
         setState({
           page: 0,
           pages: pages.slice(0, 1),
+          prefix: undefined,
           totalCount: Infinity,
           paused: false,
           incomplete: false
@@ -280,12 +292,12 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       }
       replacing = !!refetch?.(false);
     }
-    if (stale && page === 0) {
+    if (stale && page === 0 && loaded !== count) {
       freshPrefixLength.current = 0;
       if (pages[page]) setState({ ...state, pages: pages.slice(0, page), totalCount: Infinity });
       return;
     }
-    const incomplete = stale || conflict || (page > 0 && state.incomplete);
+    const incomplete = stale || conflict || !!state.prefix?.incomplete;
     const complete = !incomplete && loaded === count;
     if (fresh || pages[page] !== rows || totalCount !== count) {
       freshPrefixLength.current =
@@ -293,14 +305,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
           ? page + 1
           : Math.min(freshPrefixLength.current, page);
     }
-    if (fresh) {
-      pending.current.clear();
-      const verified = complete && freshPrefixLength.current === page + 1;
-      reconcile(verified ? seen : itemIds(rows), verified);
-    }
-    for (const [id, belongs] of pending.current) {
-      if (belongs ? seen.has(id) : complete) pending.current.delete(id);
-    }
+    if (fresh) confirm(complete && freshPrefixLength.current === page + 1);
     setState((current) => {
       if (current.page !== page) return current;
       const previous = current.pages[page];
@@ -323,7 +328,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
         current.pages.length === page + 1 && current.pages[page] === accepted && !newlyPageable
           ? current.pages
           : [...current.pages.slice(0, page), accepted];
-      return { page, pages: next, totalCount: count, paused: replacing, incomplete };
+      return { ...current, page, pages: next, totalCount: count, paused: replacing, incomplete };
     });
   };
 
@@ -340,7 +345,11 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
       current.pages[current.page] &&
       Number.isFinite(current.totalCount) &&
       (current.page + 1) * pageSize < current.totalCount
-        ? { ...current, page: current.page + 1 }
+        ? {
+            ...current,
+            page: current.page + 1,
+            prefix: { totalCount: current.totalCount, incomplete: current.incomplete }
+          }
         : current
     );
   };
@@ -354,6 +363,7 @@ export function useAssignmentPages<T extends { id?: string }>(selectable?: (row:
     } else pending.current.clear();
     setState((current) => ({
       page: 0,
+      prefix: undefined,
       pages: writes?.size === 0 ? current.pages : [],
       totalCount: Infinity,
       paused: false,
