@@ -578,6 +578,8 @@ it.each([
     const fulfilledTimeStamp = timestamped ? Date.now() + 60000 : undefined;
     let phase = 'failed';
     const refetch = jest.fn().mockRejectedValue(Error('read failed'));
+    if (!firstTimestampOnRetry && outcome === 'resolved') refetch.mockResolvedValueOnce(undefined);
+    if (!firstTimestampOnRetry && outcome === 'void') refetch.mockReturnValueOnce(undefined);
     const { assign, unassign, refresh } = renderAssignment('team', left.teams, (args, options) => {
       if (!options.refetchOnMountOrArgChange) return { data: args.filter ? left : right };
       if (args.filter) return {};

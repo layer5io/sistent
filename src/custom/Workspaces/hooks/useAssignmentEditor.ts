@@ -68,11 +68,9 @@ export function useAssignmentResult<
   const trackedFresh = currentRequest && query.status === 'fulfilled';
   const result = 'currentData' in query ? query.currentData : query.data;
   const readKey = skip ? undefined : JSON.stringify([args, restartedAt, rebuiltAt]);
+  const hostReadError = !!query.error || !!query.isError;
   const dataOnlyKey =
-    (query.isFetching || (!query.error && !query.isError)) &&
-    !query.status &&
-    !query.originalArgs &&
-    !query.requestId
+    (query.isFetching || !hostReadError) && !query.status && !query.originalArgs && !query.requestId
       ? readKey
       : undefined;
   const waitingKey = useRef<string | undefined>(undefined);
@@ -104,8 +102,7 @@ export function useAssignmentResult<
     awaitingDelivery &&
     matches &&
     !waiting &&
-    !query.isError &&
-    !query.error &&
+    !hostReadError &&
     (query.status === undefined || query.status === 'fulfilled') &&
     (dataCutoff === undefined || fresh) &&
     deliveredAfter(readCutoff);
@@ -125,25 +122,18 @@ export function useAssignmentResult<
           ? activeRead && replacement?.fulfilledTimeStamp
           : Math.max(readCutoff, query.fulfilledTimeStamp);
       const retryingTimestampedRead =
-        activeRead === 'rejected' &&
+        (activeRead === 'rejected' || hostReadError) &&
         !query.originalArgs &&
         !query.status &&
         !query.requestId &&
         fulfilledTimeStamp !== undefined;
+      const attempt = { key: readKey, retryingTimestampedRead, fulfilledTimeStamp };
       if (typeof read?.then !== 'function') {
-        if (replacement) {
-          setReplacement(
-            retryingTimestampedRead ? { ...replacement, fulfilledTimeStamp } : undefined
-          );
-        }
+        if (retryingTimestampedRead) setReplacement({ ...attempt, read: 'rejected' });
+        else if (replacement) setReplacement(undefined);
         return false;
       }
-      const pending = {
-        key: readKey,
-        retryingTimestampedRead,
-        read,
-        fulfilledTimeStamp
-      };
+      const pending = { ...attempt, read };
       setReplacement(pending);
       read.then(
         () =>
@@ -185,10 +175,7 @@ export function useAssignmentResult<
     currentRequest
   ]);
   const failed =
-    (awaitingDelivery && !newerDelivery) ||
-    query.status === 'rejected' ||
-    query.isError ||
-    !!query.error;
+    (awaitingDelivery && !newerDelivery) || query.status === 'rejected' || hostReadError;
   const active = !skip && matches && !query.isFetching && query.status !== 'pending';
   const data = active && !failed && (!tracked || fresh) ? result : undefined;
   const retry = active && failed && !replacing ? refetch : undefined;
