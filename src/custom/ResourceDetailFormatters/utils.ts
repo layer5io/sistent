@@ -124,3 +124,70 @@ export function parseCpu(cpu: string): number {
   // No suffix = cores
   return parseFloat(cpu);
 }
+
+const QUANTITY_MULTIPLIERS: Record<string, number> = {
+  n: 1e-9,
+  u: 1e-6,
+  m: 1e-3,
+  k: 1e3,
+  K: 1e3,
+  M: 1e6,
+  G: 1e9,
+  T: 1e12,
+  P: 1e15,
+  E: 1e18,
+  Ki: 1024,
+  Mi: 1024 ** 2,
+  Gi: 1024 ** 3,
+  Ti: 1024 ** 4,
+  Pi: 1024 ** 5,
+  Ei: 1024 ** 6
+};
+
+const QUANTITY_PATTERN =
+  /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(Ki|Mi|Gi|Ti|Pi|Ei|[munKkMGTEP])?$/;
+
+/**
+ * Parses a Kubernetes resource quantity string (binary Ki..Ei, decimal n..E,
+ * plain numbers, or scientific notation) into a base numeric value, or null if invalid.
+ */
+export function parseQuantity(value?: string | number | null): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const match = QUANTITY_PATTERN.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+  const numeric = Number(match[1]);
+  const multiplier = match[2] ? QUANTITY_MULTIPLIERS[match[2]] : 1;
+  const result = numeric * multiplier;
+  return Number.isFinite(result) && result >= 0 ? result : null;
+}
+
+/**
+ * Computes reserved/used percentage from Kubernetes capacity and allocatable quantities.
+ * Returns null if either value is missing, invalid, non-positive, or produces a negative ratio.
+ */
+export function computeUsagePercentage(
+  capacity?: string | number | null,
+  allocatable?: string | number | null
+): number | null {
+  const total = parseQuantity(capacity);
+  const available = parseQuantity(allocatable);
+  if (total === null || available === null || total <= 0) {
+    return null;
+  }
+  const used = total - available;
+  if (!Number.isFinite(used) || used < 0) {
+    return null;
+  }
+  return (used / total) * 100;
+}
